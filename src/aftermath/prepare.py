@@ -83,10 +83,36 @@ def mesh_samples(vertices, faces, slot):
     return triangles, np.stack((1 - root, root * (1 - v), root * v), axis=-1)
 
 
+def validate_mesh(hands):
+    present = hands.get("hand_present")
+    if present is None or present.shape != (22, 2) or present.dtype != bool:
+        raise ValueError("Expected boolean hand_present with shape (22,2)")
+    for i in np.flatnonzero(present.any(0)):
+        v = hands.get(f"vertices_{i}")
+        f = hands.get(f"faces_{i}")
+        if (
+            v is None
+            or v.ndim != 3
+            or v.shape[0] != 22
+            or v.shape[-1] != 3
+            or not np.isfinite(v[present[:, i]]).all()
+        ):
+            raise ValueError(f"Invalid vertices for occupied slot {i}")
+        if (
+            f is None
+            or f.ndim != 2
+            or f.shape[1] != 3
+            or not f.size
+            or f.dtype.kind not in "iu"
+            or f.min() < 0
+            or f.max() >= v.shape[1]
+        ):
+            raise ValueError(f"Invalid faces for occupied slot {i}")
+    return present
+
+
 def surfaces(raw, scene, weights=None, device="cuda"):
-    present = raw["hand_present"]
-    if present.shape != (22, 2) or present.dtype != np.bool_:
-        raise ValueError("hand_present must be boolean with shape (22,2)")
+    present = validate_mesh(raw)
     result = {
         "hand_present": present,
         "surface_latents": np.zeros((22, 2, 2048, 64), np.float16),
@@ -103,22 +129,6 @@ def surfaces(raw, scene, weights=None, device="cuda"):
         if not len(frames):
             continue
         vertices, faces = raw[f"vertices_{slot}"], raw[f"faces_{slot}"]
-        if (
-            vertices.ndim != 3
-            or vertices.shape[0] != 22
-            or vertices.shape[-1] != 3
-            or not np.isfinite(vertices[frames]).all()
-        ):
-            raise ValueError(f"Invalid vertices for slot {slot}")
-        if (
-            faces.ndim != 2
-            or faces.shape[1] != 3
-            or not len(faces)
-            or faces.dtype.kind not in "iu"
-            or faces.min() < 0
-            or faces.max() >= vertices.shape[1]
-        ):
-            raise ValueError(f"Invalid triangle indices for slot {slot}")
         vertices = (vertices[frames].astype(np.float64) - scene["pj_mean"]) / scene[
             "pj_scale"
         ]
