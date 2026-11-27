@@ -119,3 +119,7 @@ The observation archive contains `rgb_obs` in [−1, 1] and normalized `pj_obs`,
 The predictor reconstructs the hierarchy when the archive omits it. Include matching `w2c_lastobs` matrices in both archives if either carries a reference-camera transform. Use zero features and anchors and unit scale for absent slots.
 
 Loading the predictor enables cuDNN autotuning and TF32 for the process and folds the fixed backbone offsets into the selected weights once. A forecast encodes the observation, runs one transformer pass and decodes displacement with the causal temporal decoder. The CLI writes `tracks` (22 × N × 3) in the original pointmap units and `query_uv` in model-resolution pixels, preserving query order. Frame zero contains the sampled observation. [Third-party components](THIRD_PARTY.md)
+
+## License
+
+The original Aftermath code and documentation are licensed under Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0). You may share and adapt them for noncommercial purposes with attribution. Third-party components and assets are governed by their respective licenses. [License text](LICENSE) · [Third-party notices](THIRD_PARTY.md)
