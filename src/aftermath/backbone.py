@@ -4,6 +4,7 @@ import torch
 from einops import rearrange
 from torch import nn
 from torch.nn import functional as F
+from torch.utils.checkpoint import checkpoint
 
 
 def attention(q, k, v, heads):
@@ -156,7 +157,7 @@ class Backbone(nn.Module):
         self.trajectory_refiner = TrajectoryHeadRefiner(dim)
         self.head = Projection(dim)
 
-    def forward(self, rgb, xyz, action, present):
+    def scene_features(self, rgb, xyz, action, present, *, checkpoint_blocks=False):
         scene = torch.cat((rgb, xyz), dim=1)
         reference = scene[:, :, :1].expand_as(scene)
         patches = self.patch_embedding(torch.cat((scene, reference), dim=2))
@@ -202,9 +203,21 @@ class Backbone(nn.Module):
         )
         modulation = self.time_projection(time).unflatten(1, (6, -1))
         for block in self.blocks:
-            tokens = block(tokens, modulation, phases, valid)
+            if checkpoint_blocks:
+                tokens = checkpoint(
+                    block, tokens, modulation, phases, valid, use_reentrant=False
+                )
+            else:
+                tokens = block(tokens, modulation, phases, valid)
         refined = self.trajectory_refiner(tokens[:, -count:], 7, h * w)
-        projected = self.head(refined, time)
+        return refined, time, h, w
+
+    @staticmethod
+    def latent_grid(projected, h, w):
         return rearrange(
             projected, "b (t h w) (i j c) -> b c t (h i) (w j)", t=7, h=h, w=w, i=2, j=2
         )[:, :16]
+
+    def forward(self, rgb, xyz, action, present):
+        features, time, h, w = self.scene_features(rgb, xyz, action, present)
+        return self.latent_grid(self.head(features, time), h, w)

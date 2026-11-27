@@ -68,7 +68,7 @@ def observation(rgb, xyz, pixels):
     }
 
 
-def mesh_samples(vertices, faces, slot):
+def mesh_samples(vertices, faces, slot, count=81920):
     # Sample the same material points throughout the action. Input triangles have outward winding.
     area = np.zeros(len(faces), np.float64)
     for frame in vertices:
@@ -77,8 +77,8 @@ def mesh_samples(vertices, faces, slot):
     if not np.isfinite(area).all() or area.sum() <= 0:
         raise ValueError("Degenerate mesh surface")
     rng = np.random.default_rng(7 + slot)
-    triangles = faces[rng.choice(len(faces), 81920, p=area / area.sum())]
-    u, v = rng.random((2, 81920))
+    triangles = faces[rng.choice(len(faces), count, p=area / area.sum())]
+    u, v = rng.random((2, count))
     root = np.sqrt(u)
     return triangles, np.stack((1 - root, root * (1 - v), root * v), axis=-1)
 
@@ -111,7 +111,7 @@ def validate_mesh(hands):
     return present
 
 
-def surfaces(raw, scene, weights=None, device="cuda"):
+def surfaces(raw, scene, weights=None, device="cuda", *, surface_points=81920):
     present = validate_mesh(raw)
     result = {
         "hand_present": present,
@@ -132,7 +132,7 @@ def surfaces(raw, scene, weights=None, device="cuda"):
         vertices = (vertices[frames].astype(np.float64) - scene["pj_mean"]) / scene[
             "pj_scale"
         ]
-        triangles, barycentric = mesh_samples(vertices, faces, slot)
+        triangles, barycentric = mesh_samples(vertices, faces, slot, surface_points)
         for frame, v in zip(frames, vertices):
             center = (v.max(axis=0) + v.min(axis=0)) / 2
             scale = np.ptp(v, axis=0).max() / 1.96
@@ -176,10 +176,23 @@ def main():
         "--mesh-weights", type=Path, help="Local TripoSG VAE Safetensors file"
     )
     parser.add_argument("--device", default="cuda")
+    parser.add_argument(
+        "--surface-points",
+        type=int,
+        choices=(2048, 81920),
+        default=81920,
+        help="Random mesh samples per pose for the frozen TripoSG encoder",
+    )
     args = parser.parse_args()
     with np.load(args.clip, allow_pickle=False) as clip:
         scene = observation(clip["rgb"], clip["xyz"], clip["query_uv"])
-        action = surfaces(clip, scene, args.mesh_weights, args.device)
+        action = surfaces(
+            clip,
+            scene,
+            args.mesh_weights,
+            args.device,
+            surface_points=args.surface_points,
+        )
     args.output_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(args.output_dir / "observation.npz", **scene)
     np.savez_compressed(args.output_dir / "surfaces.npz", **action)

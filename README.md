@@ -2,6 +2,8 @@
 
 Aftermath predicts 3D scene-point trajectories from an observed image and a human or robot action. Run it from a human RGB clip, or supply an image and your own 22 posed meshes. Both paths use the same accelerated forecaster and write a playable side-by-side review.
 
+Train the human, robot, or joint model with the [GPU training guide](TRAINING.md).
+
 ## Run from an RGB clip
 
 After the one-time setup below, a human recording is the only per-example input.

@@ -120,11 +120,16 @@ class MeshEncoder(nn.Module):
         device = self.quant.weight.device
         xyz = torch.as_tensor(points, device=device, dtype=torch.float16)
         normals = torch.as_tensor(normals, device=device, dtype=torch.float16)
-        candidates = np.random.default_rng(7).choice(len(points), 8192, replace=False)
-        subset = xyz[candidates]
-        indices = torch.as_tensor(candidates, device=device)[
-            farthest_points(subset, 2048)
-        ]
+        if len(points) == 2048:
+            indices = torch.arange(2048, device=device)
+        else:
+            candidates = np.random.default_rng(7).choice(
+                len(points), 8192, replace=False
+            )
+            subset = xyz[candidates]
+            indices = torch.as_tensor(candidates, device=device)[
+                farthest_points(subset, 2048)
+            ]
         anchors = xyz[indices]
         bands = 2 ** torch.arange(8, dtype=xyz.dtype, device=device)
         angles = (xyz[..., None] * bands).flatten(1)

@@ -79,6 +79,9 @@ class SurfaceAdapter(nn.Module):
         # One clip at a time. Encode only the occupied frame/slot pairs.
         frames, slots = present.nonzero(as_tuple=True)
         tokens = self.modality.new_zeros(22, 2, 256, self.modality.numel())
+        if not frames.numel() and self.training and torch.is_grad_enabled():
+            # Participate in distributed gradient reduction even for clips with no visible action.
+            tokens = tokens + sum(p.flatten()[:1].sum() * 0 for p in self.parameters())
         if frames.numel():
             xyz = anchors[frames, slots].float()
             center = centers[frames, slots].float()
