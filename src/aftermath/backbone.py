@@ -89,6 +89,10 @@ class RMSNorm(nn.Module):
 
 
 def rotate(x, phases, heads):
+    if not phases.is_complex():
+        from .neuron import rotate_real
+
+        return rotate_real(x, phases, heads)
     pairs = x.double().reshape(*x.shape[:2], heads, -1, 2)
     rotated = torch.view_as_complex(pairs) * phases
     return torch.view_as_real(rotated).flatten(2).to(x.dtype)
@@ -108,6 +112,10 @@ class SelfAttention(nn.Module):
         q = rotate(self.norm_q(self.q(x)), phases, 12)
         k = rotate(self.norm_k(self.k(x)), phases, 12)
         v = self.v(x)
+        if valid.dtype == torch.bool:
+            from .neuron import masked_attention
+
+            return self.o(masked_attention(q, k, v, 12, valid))
         packed = attention(q[:, valid], k[:, valid], v[:, valid], 12)
         return self.o(torch.zeros_like(q).index_copy_(1, valid, packed))
 
@@ -183,29 +191,34 @@ class Backbone(nn.Module):
             ),
             dim=-1,
         )[:, None]
-        phases = torch.cat((grid_phases, action_phases, grid_phases)).to(tokens.device)
+        phases = torch.cat((grid_phases, action_phases, grid_phases))
+        if tokens.device.type == "neuron":
+            phases = torch.view_as_real(phases).float()
+        phases = phases.to(tokens.device)
         scene_valid = torch.ones(count, dtype=torch.bool, device=tokens.device)
-        valid = (
-            torch.cat(
-                (scene_valid, present.flatten().repeat_interleave(256), scene_valid)
-            )
-            .nonzero()
-            .flatten()
+        valid = torch.cat(
+            (scene_valid, present.flatten().repeat_interleave(256), scene_valid)
         )
-        # The fixed regression timestep of the published checkpoints, in BF16.
-        step = torch.tensor([5 / 1.004], device=tokens.device, dtype=torch.bfloat16)
-        frequencies = 10000 ** (
-            -torch.arange(128, dtype=torch.float64, device=tokens.device) / 128
-        )
+        if tokens.device.type != "neuron":
+            valid = valid.nonzero().flatten()
+        # Precompute the fixed regression timestep on CPU at full precision.
+        step = torch.tensor([5 / 1.004], dtype=torch.bfloat16)
+        frequencies = 10000 ** (-torch.arange(128, dtype=torch.float64) / 128)
         angles = torch.outer(step.double(), frequencies)
         time = self.time_embedding(
-            torch.cat((angles.cos(), angles.sin()), dim=1).to(step.dtype)
+            torch.cat((angles.cos(), angles.sin()), dim=1).to(tokens.device, step.dtype)
         )
         modulation = self.time_projection(time).unflatten(1, (6, -1))
         for block in self.blocks:
             if checkpoint_blocks:
                 tokens = checkpoint(
-                    block, tokens, modulation, phases, valid, use_reentrant=False
+                    block,
+                    tokens,
+                    modulation,
+                    phases,
+                    valid,
+                    use_reentrant=False,
+                    preserve_rng_state=False,
                 )
             else:
                 tokens = block(tokens, modulation, phases, valid)

@@ -1,0 +1,38 @@
+# AfterMath on Trainium
+
+Use a Trainium2 or Trainium3 host with the native TorchNeuron runtime, BF16 PyTorch, and the Neuron compiler on PATH. Install AfterMath in that environment. Use the full `torch-neuronx` native backend for both training and inference. See the [AWS TorchNeuron installation guide](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/torch/index.html).
+
+## Inference
+
+```sh
+python -m pip install .
+aftermath --device neuron --variant joint \
+  --observation sample/observation.npz --surfaces sample/surfaces.npz \
+  --checkpoint weights/checkpoint_joint.safetensors --base weights/model.safetensors \
+  --output tracks.npz
+```
+
+For a rendered forecast on a standalone Trainium host, pass `--device neuron` to `aftermath-run --frame ... --hands ...` with frame-aligned XYZ and intrinsics. Camera reconstruction and raw-video hand fitting use CUDA. Replay bundles include this geometry.
+
+The checkpoint and prepared inputs have the same schema on both devices. The output contains 22 frames of XYZ coordinates and the corresponding first-frame query pixels.
+
+## Data preparation
+
+```sh
+python -m pip install '.[mesh]'
+aftermath-prepare-data sources.json --device neuron --mesh-weights weights/triposg.safetensors --output-dir dataset
+```
+
+This path encodes posed surfaces on Trainium. For raw recordings, run the GPU video and tracking stage using `aftermath-prepare-data recordings.json --extract-only --output-dir extracted` with the upstream model options in the [data preparation guide](DATA.md). Transfer the extracted folder and use its `sources.json` in the command above. An already packed GPU dataset is also directly usable by the Trainium trainer.
+
+## Training
+
+Run one process per available logical NeuronCore. This example uses four cores and a shared checkpoint directory.
+
+```sh
+torchrun --standalone --nproc-per-node=4 -m aftermath.training.train \
+  --device neuron --variant human --train dataset/train.json --val dataset/val.json \
+  --base weights/model.safetensors --output outputs/human
+```
+
+For multinode runs use the same node-rank and rendezvous options as in [training](TRAINING.md). Configure the Neuron collective runtime for your cluster. Each rank needs a distinct logical core. If your scheduler sets `NEURON_RT_VISIBLE_CORES`, supply the node-local list or range allocated to the torchrun job. FSDP2 shards parameters within a group of up to four ranks and replicates across groups. Trainable weights use FP32 optimizer state and BF16 compute. Supply `--resume outputs/human/epoch-001` to restore the epoch and AdamW state with the same training manifest and schedule. Each completed epoch directory contains an inference Safetensors export and a native training checkpoint. The full checkpoint export requires host RAM and shared storage for the model and optimizer.

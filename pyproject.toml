@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aftermath"
 version = "0.1.0"
-description = "GPU training and inference for action-conditioned 3D trajectory forecasting"
+description = "GPU and Trainium training and inference for action-conditioned 3D trajectory forecasting"
 readme = "README.md"
 license = "CC-BY-NC-4.0"
 license-files = ["LICENSE", "THIRD_PARTY.md", "licenses/*.txt"]

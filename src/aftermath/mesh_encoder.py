@@ -95,6 +95,10 @@ class MeshEncoder(nn.Module):
 
     @classmethod
     def from_pretrained(cls, weights=None, device="cuda"):
+        if str(device).split(":")[0] == "neuron":
+            from .neuron import device_for_rank
+
+            device_for_rank()
         weights = weights or hf_hub_download(
             "VAST-AI/TripoSG",
             "vae/diffusion_pytorch_model.safetensors",
@@ -110,7 +114,10 @@ class MeshEncoder(nn.Module):
                     ".contract.", ".ff.net.2."
                 )
                 state[name] = archive.get_tensor(key).to(
-                    device=device, dtype=torch.float16
+                    device=device,
+                    dtype=torch.bfloat16
+                    if str(device).startswith("neuron")
+                    else torch.float16,
                 )
             model.load_state_dict(state, assign=True)
         return model.requires_grad_(False).eval()
@@ -118,23 +125,30 @@ class MeshEncoder(nn.Module):
     @torch.inference_mode()
     def encode(self, points, normals):
         device = self.quant.weight.device
-        xyz = torch.as_tensor(points, device=device, dtype=torch.float16)
-        normals = torch.as_tensor(normals, device=device, dtype=torch.float16)
+        xyz = torch.as_tensor(points, device=device, dtype=self.quant.weight.dtype)
+        normals = torch.as_tensor(normals, device=device, dtype=self.quant.weight.dtype)
+        # Select anchors from unquantized geometry on the host for the BF16 backend.
+        geometry = (
+            torch.as_tensor(points, dtype=torch.float32)
+            if device.type == "neuron"
+            else xyz
+        )
         if len(points) == 2048:
-            indices = torch.arange(2048, device=device)
+            indices = torch.arange(2048, device=geometry.device)
         else:
             candidates = np.random.default_rng(7).choice(
                 len(points), 8192, replace=False
             )
-            subset = xyz[candidates]
-            indices = torch.as_tensor(candidates, device=device)[
+            subset = geometry[candidates]
+            indices = torch.as_tensor(candidates, device=geometry.device)[
                 farthest_points(subset, 2048)
             ]
-        anchors = xyz[indices]
+        anchors = geometry[indices]
+        indices = indices.to(device)
         bands = 2 ** torch.arange(8, dtype=xyz.dtype, device=device)
         angles = (xyz[..., None] * bands).flatten(1)
         features = torch.cat((xyz, angles.sin(), angles.cos(), normals), dim=1)[None]
-        with torch.autocast("cuda", dtype=torch.float16):
+        with torch.autocast(device.type, dtype=self.quant.weight.dtype):
             context = self.proj_in(features)
             x = self.proj_in(features[:, indices])
             for block in self.blocks:
@@ -146,7 +160,7 @@ class MeshEncoder(nn.Module):
                 "Surface encoding requires finite geometry with at least 256 distinct anchors"
             )
         return (
-            means.cpu().numpy(),
+            means.to(torch.float16).cpu().numpy(),
             anchors.float().cpu().numpy(),
             seeds.short().cpu().numpy(),
         )

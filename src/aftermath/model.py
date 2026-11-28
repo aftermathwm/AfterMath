@@ -27,22 +27,28 @@ class Aftermath(nn.Module):
         cls, variant="joint", *, checkpoint=None, base=None, device="cuda"
     ):
         """Load a published variant, optionally from local Safetensors files."""
+        if str(device).split(":")[0] == "neuron":
+            from .neuron import device_for_rank
+
+            device_for_rank()
         device = torch.device(device)
-        if device.type != "cuda" or not torch.cuda.is_available():
-            raise RuntimeError("Aftermath requires a CUDA GPU with BF16 support.")
-        with torch.cuda.device(
-            device.index if device.index is not None else torch.cuda.current_device()
-        ):
-            if not torch.cuda.is_bf16_supported():
-                raise RuntimeError("This CUDA GPU does not support BF16.")
-        # Match the CUDA math and convolution policies of the published inference path.
-        torch.backends.cudnn.benchmark = True
-        torch.backends.cudnn.allow_tf32 = True
-        torch.backends.cuda.matmul.allow_tf32 = True
+        if device.type == "cuda":
+            with torch.cuda.device(
+                device.index
+                if device.index is not None
+                else torch.cuda.current_device()
+            ):
+                if not torch.cuda.is_bf16_supported():
+                    raise RuntimeError("A BF16-capable CUDA GPU is required")
+            torch.backends.cudnn.benchmark = True
+            torch.backends.cudnn.allow_tf32 = True
+            torch.backends.cuda.matmul.allow_tf32 = True
+        elif device.type != "neuron":
+            raise ValueError("Select a cuda or neuron device")
         files = resolve_files(variant, checkpoint, base)
         with torch.device("meta"):
             model = cls()
-        with torch.autocast("cuda", enabled=False):
+        with torch.autocast(device.type, enabled=False):
             restore(model, *files, device, variant)
         return model.requires_grad_(False).eval()
 
@@ -71,8 +77,9 @@ class Aftermath(nn.Module):
         inputs, pixels, mean, scale = prepare(observation, surfaces)
         device = self.rgb_mask_latent.device
         inputs = [value.to(device) for value in inputs]
-        with torch.autocast("cuda", dtype=torch.bfloat16):
+        with torch.autocast(device.type, dtype=torch.bfloat16):
             delta = self(*inputs)
+        pixels = torch.as_tensor(pixels, device=device)
         tracks = (
             (delta + inputs[1].float())[0, :, :, pixels[:, 1], pixels[:, 0]]
             .permute(1, 2, 0)

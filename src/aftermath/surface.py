@@ -77,7 +77,12 @@ class SurfaceAdapter(nn.Module):
 
     def forward(self, features, anchors, centers, scales, hierarchy, present):
         # One clip at a time. Encode only the occupied frame/slot pairs.
-        frames, slots = present.nonzero(as_tuple=True)
+        fixed = present.device.type == "neuron"
+        if fixed:
+            rows = torch.arange(44, device=present.device)
+            frames, slots = rows // 2, rows % 2
+        else:
+            frames, slots = present.nonzero(as_tuple=True)
         tokens = self.modality.new_zeros(22, 2, 256, self.modality.numel())
         if not frames.numel() and self.training and torch.is_grad_enabled():
             # Participate in distributed gradient reduction even for clips with no visible action.
@@ -91,6 +96,8 @@ class SurfaceAdapter(nn.Module):
                 features[frames, slots].float()
             ) + self.local_position(local)
             indices = hierarchy[frames, slots].long()
+            if fixed:
+                indices = torch.where(present.flatten()[:, None], indices, 0)
             query = source.gather(
                 1, indices[..., None].expand(-1, -1, source.shape[-1])
             )
@@ -103,7 +110,10 @@ class SurfaceAdapter(nn.Module):
             encoded = (
                 encoded + placement[:, None] + self.frame_embedding(frames)[:, None]
             )
-            tokens[frames, slots] = (
-                encoded + self.hand_embedding(slots)[:, None] + self.modality
-            )
+            occupied = encoded + self.hand_embedding(slots)[:, None] + self.modality
+            if fixed:
+                return (occupied * present.flatten()[:, None, None]).reshape(
+                    1, -1, occupied.shape[-1]
+                )
+            tokens[frames, slots] = occupied.to(tokens.dtype)
         return tokens.reshape(1, -1, tokens.shape[-1])

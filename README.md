@@ -1,5 +1,7 @@
 # Aftermath
 
+Run native Trainium inference, training and data preparation using the [Trainium guide](TRAINIUM.md).
+
 Aftermath predicts 3D scene-point trajectories from an observed image and a human or robot action. Run it from a human RGB clip, or supply an image and your own 22 posed meshes. Both paths use the same accelerated forecaster and write a playable side-by-side review.
 
 Train the human, robot, or joint model with the [GPU training guide](TRAINING.md).

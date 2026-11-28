@@ -89,7 +89,7 @@ def supplied_scene(frame, hands, geometry, args):
         first, _ = reconstruct(
             [cv2.resize(frame, working_size(frame), interpolation=cv2.INTER_AREA)],
             args.depth_weights,
-            args.device,
+            args.preprocess_device,
         )
         depth, estimated_k, _ = first
         if k is None:
@@ -133,7 +133,9 @@ def queries(frame, xyz, k, hands, stride, mask_path):
 def run(args, folder):
     if args.video:
         frame, images, times, ids, stamps = sample_clip(args.video)
-        first, seq = reconstruct(images, args.depth_weights, args.device, sequence=True)
+        first, seq = reconstruct(
+            images, args.depth_weights, args.preprocess_device, sequence=True
+        )
         print("Fitting hands in the observation camera...", flush=True)
         hands = fit_hands(
             images,
@@ -144,7 +146,7 @@ def run(args, folder):
             args.hand_python,
             args.sam_weights,
             args.flow_weights,
-            args.device,
+            args.preprocess_device,
         )
         ds, ks, _ = first
         h, w = frame.shape[:2]
@@ -281,7 +283,15 @@ def main():
         help="Python with HaWoR dependencies",
     )
     p.add_argument("--device", default="cuda")
+    p.add_argument(
+        "--preprocess-device",
+        help="CUDA device for camera reconstruction and hand fitting",
+    )
     args = p.parse_args()
+    if not args.preprocess_device:
+        args.preprocess_device = (
+            "cuda" if args.device.startswith("neuron") else args.device
+        )
     if bool(args.frame) != bool(args.hands):
         p.error("--hands is required with --frame and only applies to that mode")
     if args.video and (
