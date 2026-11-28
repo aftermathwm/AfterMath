@@ -12,7 +12,7 @@ aftermath --device neuron --variant joint \
   --output tracks.npz
 ```
 
-For a rendered forecast on a standalone Trainium host, pass `--device neuron` to `aftermath-run --frame ... --hands ...` with frame-aligned XYZ and intrinsics. Camera reconstruction and raw-video hand fitting use CUDA. Replay bundles include this geometry.
+For a rendered forecast on a standalone Trainium host, pass `--device neuron` to `aftermath-run --frame ... --hands ...` with frame-aligned XYZ and intrinsics. For RGB video, the host CPU runs the camera and hand models. Replay bundles already include the geometry.
 
 The checkpoint and prepared inputs have the same schema on both devices. The output contains 22 frames of XYZ coordinates and the corresponding first-frame query pixels.
 
@@ -23,7 +23,16 @@ python -m pip install '.[mesh]'
 aftermath-prepare-data sources.json --device neuron --mesh-weights weights/triposg.safetensors --output-dir dataset
 ```
 
-This path encodes posed surfaces on Trainium. For raw recordings, run the GPU video and tracking stage using `aftermath-prepare-data recordings.json --extract-only --output-dir extracted` with the upstream model options in the [data preparation guide](DATA.md). Transfer the extracted folder and use its `sources.json` in the command above. An already packed GPU dataset is also directly usable by the Trainium trainer.
+The surface encoder runs on Trainium. For recordings, install the video extra and the upstream tracker and hand-model environments described in the [data preparation guide](DATA.md). On a Trainium host, `--device neuron` defaults to CPU for camera reconstruction, hand fitting and teacher tracking. This also accepts calibrated robot videos and recorded link poses.
+
+```sh
+aftermath-prepare-data recordings.json --device neuron --teacher-device cpu \
+  --hawor-root /opt/HaWoR --hand-python /opt/hawor-env/bin/python \
+  --tracker-python /opt/tracker-env/bin/python --tracker-weights /models/TrackEverything/model.pth \
+  --mesh-weights weights/triposg.safetensors --output-dir dataset
+```
+
+If a GPU is available for the teacher models, run `aftermath-prepare-data recordings.json --extract-only --output-dir extracted` there. Transfer the extracted directory and pass its `sources.json` to the Trainium packager. The trainer also accepts fully packed GPU datasets.
 
 ## Training
 

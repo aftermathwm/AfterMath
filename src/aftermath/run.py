@@ -285,12 +285,12 @@ def main():
     p.add_argument("--device", default="cuda")
     p.add_argument(
         "--preprocess-device",
-        help="CUDA device for camera reconstruction and hand fitting",
+        help="Device for camera reconstruction and hand fitting",
     )
     args = p.parse_args()
     if not args.preprocess_device:
         args.preprocess_device = (
-            "cuda" if args.device.startswith("neuron") else args.device
+            "cpu" if args.device.startswith("neuron") else args.device
         )
     if bool(args.frame) != bool(args.hands):
         p.error("--hands is required with --frame and only applies to that mode")
