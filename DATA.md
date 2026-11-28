@@ -40,6 +40,8 @@ aftermath-prepare-data recordings.json --output-dir dataset \
   --tracker-weights /models/TrackEverything/model.pth
 ```
 
+Use `--teacher-device cpu` to run the camera, hand fitting and tracking stages on host CPUs. The tracker interpreter must have a matching CPU implementation of its PyTorch extensions.
+
 The recording path samples 22 frames by presentation time, estimates a separate frame-zero pointmap, fits the hand sequence, and tracks first-frame queries with TrackEverything. Its labels and meshes are registered to the observed camera. Video processing accepts local depth, segmentation, optical-flow and surface-encoder weights. Use `--help` for the corresponding flags.
 
 For calibrated recordings, supply a camera NPZ with `depth` (22 × H × W), `intrinsics` (22 × 3 × 3), `extrinsics_w2c` (22 × 4 × 4), and `source_frame_indices` for the actual sampled frames. Intrinsics must match the depth resolution. The fixed first-camera coordinate system is right-handed with positive depth along z. A robot recording requires calibration and a registered robot action. Its NPZ accepts the posed mesh format above or `link_vertices` (V × 3 link-local positions), `vertex_link` (V integer link IDs), `faces` (F × 3), `link_to_camera0` (22 × L × 4 × 4 recorded forward kinematics), and `source_frame_indices`. Link translations, vertices and calibrated depth use the same units. Provide a common image crop and lens correction across RGB and depth.

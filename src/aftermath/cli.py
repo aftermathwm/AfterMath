@@ -1,5 +1,6 @@
 import argparse
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -37,8 +38,12 @@ def main():
         tracks = predictor.predict(scene, surfaces)
         query_uv = scene["query_uv"]
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("wb") as stream:
-        np.savez_compressed(stream, tracks=tracks, query_uv=query_uv)
+    if not np.isfinite(tracks).all():
+        raise ValueError("The forecast contains nonfinite coordinates")
+    with TemporaryDirectory(dir=args.output.parent) as directory:
+        staged = Path(directory) / "tracks.npz"
+        np.savez_compressed(staged, tracks=tracks, query_uv=query_uv)
+        staged.replace(args.output)
     print(
         f"Saved {tracks.shape[1]} tracks over {tracks.shape[0]} frames to {args.output}"
     )

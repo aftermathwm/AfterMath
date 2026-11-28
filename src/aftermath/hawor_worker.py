@@ -1,6 +1,7 @@
 """Run the upstream HaWoR network inside its own Python environment."""
 
 import argparse
+import hashlib
 import inspect
 import sys
 import tempfile
@@ -10,6 +11,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
+
+
+def fingerprint(stream):
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(4 * 1024 * 1024), b""):
+        digest.update(chunk)
+    return digest.hexdigest()
 
 
 def legacy_mano():
@@ -46,7 +54,16 @@ def infer(images, ks, root, device):
     h, w = images.shape[1:3]
     focal = float(np.median(np.sqrt(ks[:, 0, 0] * ks[:, 1, 1])))
     canonical = np.array([[focal, 0, w / 2], [0, focal, h / 2], [0, 0, 1]])
-    detector = YOLO(str(root / "weights/external/detector.pt"))
+    detector_path = root / "weights/external/detector.pt"
+    with detector_path.open("rb") as stream:
+        if (
+            fingerprint(stream)
+            != "5ef3df44e42d2db52d4ffe91f83a22ce9925e2acc9abebf453f2c5d22e380033"
+        ):
+            raise ValueError(
+                "Install the WiLoR detector specified in the inference guide"
+            )
+    detector = YOLO(str(detector_path))
     present = np.zeros((len(images), 2), bool)
     boxes = np.zeros((len(images), 2, 5), np.float32)
     vertices = np.zeros((len(images), 2, 778, 3), np.float32)
@@ -61,10 +78,16 @@ def infer(images, ks, root, device):
     cfg.MODEL.BBOX_SHAPE = [192, 256]
     cfg.freeze()
     net = HAWOR(cfg)
-    net.load_state_dict(
-        torch.load(checkpoint, map_location="cpu", weights_only=False)["state_dict"],
-        strict=True,
-    )
+    # The published Lightning archive contains legacy OmegaConf objects.
+    with checkpoint.open("rb") as stream:
+        published = (
+            fingerprint(stream)
+            == "4d1cc43853c190d6f2c10d9b6295c73109f0faf9ef41ac817a2b31d94b4823f2"
+        )
+        stream.seek(0)
+        state = torch.load(stream, map_location="cpu", weights_only=not published)
+    net.load_state_dict(state.get("state_dict", state), strict=True)
+    del state
     net.eval().to(device)
     mano = [
         MANO(

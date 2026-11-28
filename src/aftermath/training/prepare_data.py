@@ -179,7 +179,7 @@ def main():
         help="Write registered frames, meshes and teacher tracks for later encoding",
     )
     parser.add_argument(
-        "--teacher-device", default="cuda", help="Device for upstream video models"
+        "--teacher-device", help="Device for upstream camera, hand and tracking models"
     )
     parser.add_argument(
         "--tracker-weights",
@@ -196,6 +196,8 @@ def main():
     parser.add_argument("--hand-python", default="python")
     parser.add_argument("--grid-stride", type=int, default=4)
     args = parser.parse_args()
+    if args.teacher_device is None:
+        args.teacher_device = "cpu" if args.device.startswith("neuron") else args.device
     if args.grid_stride < 1:
         parser.error("--grid-stride must be positive")
     build(args)
