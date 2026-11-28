@@ -59,6 +59,8 @@ cp mano/models/MANO_RIGHT.pkl weights/HaWoR/_DATA/data/mano/MANO_RIGHT.pkl
 cp mano/models/MANO_LEFT.pkl weights/HaWoR/_DATA/data_left/mano_left/MANO_LEFT.pkl
 ```
 
+The hand worker verifies the published WiLoR detector and HaWoR checkpoint fingerprints. Alternate HaWoR weights must be a tensor-only state dictionary compatible with the model configuration. Supply MANO files from the licensed distribution.
+
 The last two commands assume you extracted your licensed MANO files into `mano/models/`. If HaWoR is already installed, point `--hawor-root` or `AFTERMATH_HAWOR_ROOT` at its checkout. An existing HaWoR environment can be selected with `--hand-python`. For offline use, `aftermath-run --help` lists local weight overrides for each stage. [MANO models and terms](https://mano.is.tue.mpg.de/), [HaWoR](https://github.com/ThunderVVV/HaWoR).
 
 ## Run the low-level example
