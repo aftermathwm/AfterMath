@@ -125,3 +125,5 @@ Loading the predictor enables cuDNN autotuning and TF32 for the process and fold
 ## License
 
 The original Aftermath code and documentation are licensed under Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0). You may share and adapt them for noncommercial purposes with attribution. Third-party components and assets are governed by their respective licenses. [License text](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+
+Prepare training sets from recordings or existing teacher tracks using the [data preparation guide](DATA.md).

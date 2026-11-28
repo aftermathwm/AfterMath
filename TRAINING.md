@@ -79,3 +79,5 @@ To continue, use the original training manifest, base weights, variant, and epoc
 aftermath-run --variant human --frame frame.png --hands hands.npz \
   --checkpoint outputs/human/epoch-005/checkpoint_human.safetensors --output-dir outputs/prediction
 ```
+
+Prepare training sets from recordings or existing teacher tracks using the [data preparation guide](DATA.md).

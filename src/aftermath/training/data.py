@@ -25,6 +25,7 @@ class Clips(Dataset):
             if (
                 row["domain"] not in ("human", "robot")
                 or not isinstance(row["id"], str)
+                or not row["id"]
                 or row["id"] in ids
             ):
                 raise ValueError(
@@ -72,9 +73,11 @@ class Clips(Dataset):
                 or excluded.shape != (n,)
                 or excluded.dtype != bool
                 or indices.shape != (22,)
+                or indices.dtype.kind not in "iu"
+                or np.any(indices[1:] <= indices[:-1])
             ):
                 raise ValueError(f"Malformed supervision for {row['id']}")
-            valid = (vis[0] > 0) & np.isfinite(xyz[0]).all(-1)
+            valid = (vis[0] > 0) & np.isfinite(xyz[0]).all(-1) & ~excluded
             selected = []
             for label, limit in ((1, 2048), (0, 5000)):
                 pool = np.flatnonzero(valid & (region == label))

@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 import torch.distributed as dist
@@ -18,38 +19,53 @@ from torch.distributed.checkpoint.state_dict import (
 from .network import release_key
 
 
+@contextmanager
+def primary_io():
+    """Make a rank-zero filesystem error visible to every checkpoint writer."""
+    status = [None]
+    try:
+        yield dist.get_rank() == 0
+    except Exception as exc:
+        status[0] = f"{type(exc).__name__}: {exc}"
+    dist.broadcast_object_list(status, src=0)
+    if status[0] is not None:
+        raise RuntimeError(f"Could not publish checkpoint: {status[0]}")
+
+
 def save(directory, model, optimizer, recipe, epoch, updates):
     rank = dist.get_rank()
     final = directory / f"epoch-{epoch:03}"
     name = [uuid.uuid4().hex if rank == 0 else None]
     dist.broadcast_object_list(name, src=0)
     pending = directory / f".{final.name}-{name[0]}"
-    if rank == 0:
-        if final.exists():
-            raise FileExistsError(final)
-        pending.mkdir(parents=True)
-    dist.barrier()
+    with primary_io() as primary:
+        if primary:
+            if final.exists():
+                raise FileExistsError(final)
+            pending.mkdir(parents=True)
     weights, optim = get_state_dict(model, optimizer)
     dcp.save({"model": weights, "optimizer": optim}, checkpoint_id=pending / "resume")
     del weights, optim
     full = get_model_state_dict(
         model, options=StateDictOptions(full_state_dict=True, cpu_offload=True)
     )
-    if rank == 0:
-        export = {
-            release_key(k): v.detach().cpu().contiguous() for k, v in full.items()
-        }
-        save_file(
-            export,
-            str(pending / f"checkpoint_{recipe['variant']}.safetensors"),
-            metadata={"variant": recipe["variant"], "format": "aftermath-dva"},
-        )
-        (pending / "state.json").write_text(
-            json.dumps({"recipe": recipe, "epoch": epoch, "updates": updates}, indent=2)
-            + "\n"
-        )
-        pending.rename(final)
-    dist.barrier()
+    with primary_io() as primary:
+        if primary:
+            export = {
+                release_key(k): v.detach().cpu().contiguous() for k, v in full.items()
+            }
+            save_file(
+                export,
+                str(pending / f"checkpoint_{recipe['variant']}.safetensors"),
+                metadata={"variant": recipe["variant"], "format": "aftermath-dva"},
+            )
+            (pending / "state.json").write_text(
+                json.dumps(
+                    {"recipe": recipe, "epoch": epoch, "updates": updates}, indent=2
+                )
+                + "\n"
+            )
+            pending.rename(final)
 
 
 def restore(directory, model, optimizer, recipe):

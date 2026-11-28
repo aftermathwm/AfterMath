@@ -14,7 +14,7 @@ dependencies = ["torch>=2.4", "numpy>=1.24", "einops>=0.7", "safetensors>=0.4", 
 
 [project.optional-dependencies]
 mesh = ["opencv-python-headless>=4.8"]
-review = ["opencv-python>=4.8,<4.12", "av>=14", "numba>=0.60"]
+review = ["opencv-python-headless>=4.8,<4.12", "av>=14", "numba>=0.60"]
 video = [
     "aftermath[review]", "torch>=2.6", "torchvision>=0.21", "transformers>=5.19,<6", "scipy",
     "timm>=1.0,<2", "pytorch-lightning>=2.2,<3", "scikit-image", "yacs", "smplx==0.1.28",
@@ -27,6 +27,7 @@ video = [
 aftermath-run = "aftermath.run:main"
 aftermath = "aftermath.cli:main"
 aftermath-prepare = "aftermath.prepare:main"
+aftermath-prepare-data = "aftermath.training.prepare_data:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
