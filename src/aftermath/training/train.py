@@ -137,7 +137,7 @@ def train(args, device):
     torch.backends.cudnn.allow_tf32 = True
     base, encoders = initialize(args.base, device)
     if neuron:
-        from ..neuron import shard_model
+        from ..neuron import offload_optimizer_moments, shard_model
 
         model = shard_model(base, world)
         # FSDP2 replaces parameters with DTensors, preserving their module names.
@@ -210,18 +210,19 @@ def train(args, device):
                 g["lr"] = rate(g["peak"], g["floor"], updates, total, warmup)
             optimizer.zero_grad(set_to_none=True)
             loss_sum = torch.zeros((), device=device)
-            for sample in group:
-                inputs, pixels, supervision = to_device(sample, device)
-                offload = (
-                    torch.autograd.graph.save_on_cpu(device_type="neuron")
-                    if neuron
-                    else nullcontext()
-                )
-                with offload:
-                    predictions = forward(model, encoders, inputs, pixels)
-                    loss = objective(components(predictions, supervision), counts)
-                (loss * world).backward()  # FSDP averages gradients across ranks.
-                loss_sum += loss.detach()
+            with offload_optimizer_moments(optimizer) if neuron else nullcontext():
+                for sample in group:
+                    inputs, pixels, supervision = to_device(sample, device)
+                    offload = (
+                        torch.autograd.graph.save_on_cpu(device_type="neuron")
+                        if neuron
+                        else nullcontext()
+                    )
+                    with offload:
+                        predictions = forward(model, encoders, inputs, pixels)
+                        loss = objective(components(predictions, supervision), counts)
+                    (loss * world).backward()  # FSDP averages gradients across ranks.
+                    loss_sum += loss.detach()
             grad = (
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, foreach=False)
                 if neuron

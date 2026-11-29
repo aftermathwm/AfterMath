@@ -39,7 +39,7 @@ Open `index.html` or play `review.mp4` in the output folder. Clip mode shows the
 
 ## One-time setup
 
-Use Python 3.10 or later with CUDA-enabled PyTorch, matching TorchVision, and a BF16-capable NVIDIA GPU. For RGB video or estimated depth, install the video extra. Sign into Hugging Face with access to the Aftermath, VGGT-Ω and SAM 3 weights. For replay with supplied geometry, `python -m pip install '.[review]'` is sufficient. [Aftermath checkpoints](https://huggingface.co/MichaelYe/aftermath), [VGGT-Ω](https://huggingface.co/facebook/VGGT-Omega), [SAM 3](https://huggingface.co/facebook/sam3).
+Use Python 3.10 or later with CUDA-enabled PyTorch, matching TorchVision, and a BF16-capable NVIDIA GPU. For RGB video or estimated depth, install the video extra in a virtual environment. The extra includes the runtime for reading the published WiLoR, HaWoR and legacy MANO files. Sign into Hugging Face with access to the Aftermath, VGGT-Ω and SAM 3 weights. For replay with supplied geometry, `python -m pip install '.[review]'` is sufficient. [Aftermath checkpoints](https://huggingface.co/MichaelYe/aftermath), [VGGT-Ω](https://huggingface.co/facebook/VGGT-Omega), [SAM 3](https://huggingface.co/facebook/sam3).
 
 ```sh
 python -m pip install '.[video]'

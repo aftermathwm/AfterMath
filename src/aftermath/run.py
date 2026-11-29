@@ -2,7 +2,9 @@
 
 import argparse
 import hashlib
+import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -130,7 +132,7 @@ def queries(frame, xyz, k, hands, stride, mask_path):
     return us
 
 
-def run(args, folder):
+def read_inputs(args):
     if args.video:
         frame, images, times, ids, stamps = sample_clip(args.video)
         first, seq = reconstruct(
@@ -178,6 +180,51 @@ def run(args, folder):
         xyz, k = supplied_scene(
             frame, hands, archive(args.geometry) if args.geometry else None, args
         )
+    return frame, hands, times, stamps, xyz, k
+
+
+def run(args, folder):
+    if getattr(args, "preprocess_python", None):
+        request = {
+            key: getattr(args, key)
+            for key in (
+                "video",
+                "frame",
+                "hands",
+                "geometry",
+                "depth_scale",
+                "depth_weights",
+                "sam_weights",
+                "flow_weights",
+                "hawor_root",
+                "hand_python",
+                "preprocess_device",
+            )
+        }
+        env = os.environ.copy()
+        env.pop("PYTHONPATH", None)
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            subprocess.run(
+                [
+                    args.preprocess_python,
+                    "-I",
+                    "-m",
+                    "aftermath.preprocess_worker",
+                    tmp,
+                ],
+                input=json.dumps(request, default=str),
+                text=True,
+                check=True,
+                env=env,
+            )
+            data = archive(Path(tmp) / "scene.npz")
+            frame, times, xyz, k = (
+                data[key] for key in ("frame", "times", "xyz", "intrinsics")
+            )
+            stamps = data.get("stamps")
+            hands = archive(Path(tmp) / "hands.npz")
+    else:
+        frame, hands, times, stamps, xyz, k = read_inputs(args)
     if (
         args.frame
         and "query_uv_original" in hands
@@ -279,15 +326,20 @@ def main():
     )
     p.add_argument(
         "--hand-python",
-        default=os.getenv("AFTERMATH_HAND_PYTHON", sys.executable),
+        default=os.getenv("AFTERMATH_HAND_PYTHON"),
         help="Python with HaWoR dependencies",
     )
     p.add_argument("--device", default="cuda")
+    p.add_argument(
+        "--preprocess-python", help="Python from a separate AfterMath video environment"
+    )
     p.add_argument(
         "--preprocess-device",
         help="Device for camera reconstruction and hand fitting",
     )
     args = p.parse_args()
+    if not args.hand_python:
+        args.hand_python = args.preprocess_python or sys.executable
     if not args.preprocess_device:
         args.preprocess_device = (
             "cpu" if args.device.startswith("neuron") else args.device

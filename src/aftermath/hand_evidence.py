@@ -6,8 +6,8 @@ import torch
 
 
 @torch.inference_mode()
-def masks_and_flow(images, sam_weights, flow_weights, device):
-    from torchvision.models.optical_flow import Raft_Small_Weights, raft_small
+def sam_masks(requests, sam_weights, device):
+    """Return a source-resolution union of the SAM instances for each image and prompt."""
     from transformers import Sam3Model, Sam3Processor
 
     source = str(sam_weights or "facebook/sam3")
@@ -17,8 +17,8 @@ def masks_and_flow(images, sam_weights, flow_weights, device):
     model = Sam3Model.from_pretrained(source, **options).to(device).eval()
     processor = Sam3Processor.from_pretrained(source, **options)
     masks = []
-    for image in images:
-        inputs = processor(images=image, text="hand", return_tensors="pt").to(device)
+    for image, prompt in requests:
+        inputs = processor(images=image, text=prompt, return_tensors="pt").to(device)
         result = processor.post_process_instance_segmentation(
             model(**inputs),
             threshold=0.25,
@@ -26,13 +26,21 @@ def masks_and_flow(images, sam_weights, flow_weights, device):
             target_sizes=inputs["original_sizes"].tolist(),
         )[0]
         raw = result["masks"].detach().cpu().numpy().reshape(-1, *image.shape[:2])
-        masks.append(
-            cv2.resize(
-                raw.any(0).astype(np.uint8), (576, 320), interpolation=cv2.INTER_NEAREST
-            )
-            > 0
+        masks.append(raw.any(0))
+    return masks
+
+
+@torch.inference_mode()
+def masks_and_flow(images, sam_weights, flow_weights, device):
+    from torchvision.models.optical_flow import Raft_Small_Weights, raft_small
+
+    masks = [
+        cv2.resize(mask.astype(np.uint8), (576, 320), interpolation=cv2.INTER_NEAREST)
+        > 0
+        for mask in sam_masks(
+            ((image, "hand") for image in images), sam_weights, device
         )
-    del model, processor, inputs, result
+    ]
     net = raft_small(weights=None if flow_weights else Raft_Small_Weights.C_T_V2)
     if flow_weights:
         net.load_state_dict(

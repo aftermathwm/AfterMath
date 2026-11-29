@@ -1,9 +1,48 @@
 """Native Trainium device selection and bounded-memory attention."""
 
 import os
+from contextlib import contextmanager
 
 import torch
 from torch.nn import functional as F
+
+
+@contextmanager
+def offload_optimizer_moments(optimizer):
+    """Keep local AdamW shards in host memory while computing gradients."""
+    import torch_neuronx
+    from torch.distributed.tensor import DTensor
+
+    parked = []
+    try:
+        for parameter, state in optimizer.state.items():
+            for key in ("exp_avg", "exp_avg_sq"):
+                if key not in state:
+                    continue
+                moment = state[key]
+                if not isinstance(moment, DTensor):
+                    raise TypeError("Expected a sharded FSDP2 AdamW moment")
+                shard = moment.to_local().detach().cpu()
+                parked.append(
+                    (
+                        state,
+                        key,
+                        shard,
+                        parameter.device,
+                        moment.device_mesh,
+                        moment.placements,
+                        moment.shape,
+                        moment.stride(),
+                    )
+                )
+                del state[key], moment
+        torch_neuronx.empty_cache()
+        yield
+    finally:
+        for state, key, shard, device, mesh, placements, shape, stride in parked:
+            state[key] = DTensor.from_local(
+                shard.to(device), mesh, placements, shape=shape, stride=stride
+            )
 
 
 def device_for_rank(rank=None):
