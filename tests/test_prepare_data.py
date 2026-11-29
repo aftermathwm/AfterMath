@@ -3,10 +3,13 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
-from aftermath.training.prepare_data import build, check_teacher
+from aftermath.training.prepare_data import apply_paper_splits, build, check_teacher
+from aftermath.training.recording import recording_regions
+from aftermath.video import sample_clip
 
 
 class TeacherInputTest(unittest.TestCase):
@@ -25,6 +28,58 @@ class TeacherInputTest(unittest.TestCase):
 
     def test_aligned(self):
         check_teacher(self.clip, self.teacher)
+
+    def test_released_split(self):
+        row = {"id": "ssv2_100053"}
+        apply_paper_splits([row])
+        self.assertEqual(row["domain"], "human")
+        self.assertEqual(row["split"], "train")
+        self.assertEqual(row["source_frame_indices"], list(range(22)))
+        with self.assertRaisesRegex(ValueError, "differs"):
+            apply_paper_splits([dict(row, split="val")])
+        with self.assertRaisesRegex(ValueError, "Unknown paper clip"):
+            apply_paper_splits([{"id": "example"}])
+
+    def test_explicit_video_frames(self):
+        import cv2
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.avi"
+            writer = cv2.VideoWriter(
+                str(path), cv2.VideoWriter_fourcc(*"MJPG"), 20, (32, 24)
+            )
+            self.assertTrue(writer.isOpened())
+            for i in range(50):
+                writer.write(np.full((24, 32, 3), i * 4, dtype=np.uint8))
+            writer.release()
+            wanted = np.arange(4, 48, 2)
+            first, images, times, actual, stamps = sample_clip(path, wanted.tolist())
+            np.testing.assert_array_equal(actual, wanted)
+            np.testing.assert_allclose(images.mean(axis=(1, 2, 3)), wanted * 4, atol=2)
+            np.testing.assert_allclose(first.mean(), wanted[0] * 4, atol=2)
+            np.testing.assert_allclose(times, stamps[wanted] - stamps[wanted[0]])
+            with self.assertRaisesRegex(ValueError, "frame indices"):
+                sample_clip(path, list(range(29, 51)))
+
+    def test_prompted_regions_exclude_actor_overlap(self):
+        obj = np.array([[True, True], [False, False]])
+        actor = np.array([[True, False], [False, False]])
+        row = {"domain": "human", "object_prompts": ["cup"]}
+        args = SimpleNamespace(sam_weights=None, teacher_device="cpu")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frame = np.zeros((2, 2, 3), dtype=np.uint8)
+            with patch(
+                "aftermath.training.recording.sam_masks", return_value=[obj, actor]
+            ):
+                regions = recording_regions(row, root, frame, args, root)
+            np.testing.assert_array_equal(regions, [[2, 1], [0, 0]])
+            np.testing.assert_array_equal(np.load(root / "regions.npy"), regions)
+            with patch(
+                "aftermath.training.recording.sam_masks", return_value=[actor, actor]
+            ):
+                with self.assertRaisesRegex(ValueError, "no visible object pixels"):
+                    recording_regions(row, root, frame, args, root)
 
     def test_reordered_queries(self):
         with self.assertRaisesRegex(ValueError, "queries"):

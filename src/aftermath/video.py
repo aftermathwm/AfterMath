@@ -14,7 +14,7 @@ def open_video(path):
     return capture
 
 
-def sample_clip(path):
+def sample_clip(path, source_frame_indices=None):
     """Use presentation timestamps, including variable-frame-rate phone recordings."""
 
     video = open_video(path)
@@ -33,9 +33,25 @@ def sample_clip(path):
             raise ValueError("No usable frame timing in clip")
         stamps = np.arange(len(stamps)) / fps
     stamps = stamps - stamps[0]
-    times = np.linspace(0, stamps[-1], 22)
-    right = np.searchsorted(stamps, times).clip(1, len(stamps) - 1)
-    ids = np.where(times - stamps[right - 1] <= stamps[right] - times, right - 1, right)
+    if source_frame_indices is None:
+        times = np.linspace(0, stamps[-1], 22)
+        right = np.searchsorted(stamps, times).clip(1, len(stamps) - 1)
+        ids = np.where(
+            times - stamps[right - 1] <= stamps[right] - times, right - 1, right
+        )
+    else:
+        ids = np.asarray(source_frame_indices)
+        if (
+            ids.shape != (22,)
+            or ids.dtype.kind not in "iu"
+            or ids[0] < 0
+            or ids[-1] >= len(stamps)
+            or (ids[1:] <= ids[:-1]).any()
+        ):
+            raise ValueError(
+                f"Expected 22 increasing frame indices in the {len(stamps)}-frame recording"
+            )
+        times = stamps[ids] - stamps[ids[0]]
     first = None
     images = []
     video = open_video(path)

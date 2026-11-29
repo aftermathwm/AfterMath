@@ -5,6 +5,7 @@ import numpy as np
 import torch
 
 from ..camera import depth_ratio, fit_hands, pointmap, reconstruct, scale_k
+from ..hand_evidence import sam_masks
 from ..prepare import validate_mesh
 from ..video import sample_clip
 from .prepare_data import read_npz
@@ -91,10 +92,47 @@ def calibrated(path, indices, size):
     return tuple(v[:1] for v in seq), seq
 
 
-def from_recording(row, root, args):
+def recording_regions(row, root, frame, args, folder):
+    if "regions" in row:
+        if "object_prompts" in row or "actor_prompts" in row:
+            raise ValueError("Choose a region map or SAM prompts for the recording")
+        return np.load(root / row["regions"], allow_pickle=False)
+    objects = row.get("object_prompts")
+    actors = row.get(
+        "actor_prompts",
+        ["hand"] if row["domain"] == "human" else ["robot arm", "gripper"],
+    )
+    for prompts in (objects, actors):
+        if (
+            not isinstance(prompts, list)
+            or not prompts
+            or not all(isinstance(text, str) and text.strip() for text in prompts)
+        ):
+            raise ValueError(
+                "Supply a regions file or nonempty object_prompts and optional actor_prompts"
+            )
+    masks = sam_masks(
+        ((frame, text) for text in [*objects, *actors]),
+        args.sam_weights,
+        args.teacher_device,
+    )
+    labels = np.logical_or.reduce(masks[: len(objects)]).astype(np.uint8)
+    labels[np.logical_or.reduce(masks[len(objects) :])] = 2
+    if not (labels == 1).any():
+        raise ValueError(
+            "SAM found no visible object pixels after actor exclusion; check the prompts or supply a region map"
+        )
+    if folder is not None:
+        np.save(folder / "regions.npy", labels)
+    return labels
+
+
+def from_recording(row, root, args, folder=None):
     from .track_recording import track
 
-    frame, images, _, indices, stamps = sample_clip(root / row["video"])
+    frame, images, _, indices, stamps = sample_clip(
+        root / row["video"], row.get("source_frame_indices")
+    )
     if np.any(np.diff(indices) <= 0):
         raise ValueError("The recording must yield 22 distinct source frames")
     if "camera" in row:
@@ -130,7 +168,7 @@ def from_recording(row, root, args):
         hands = robot_mesh(read_npz(root / row["robot"]), indices)
     rgb = images[0]
     xyz = pointmap(first[0][0], first[1][0])
-    regions = np.load(root / row["regions"], allow_pickle=False)
+    regions = recording_regions(row, root, frame, args, folder)
     if regions.shape != frame.shape[:2] or not np.isin(regions, (0, 1, 2)).all():
         raise ValueError(
             "Expected a first-frame region image with labels 0, 1, 2 at source resolution"
