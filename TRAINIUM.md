@@ -36,7 +36,7 @@ If a GPU is available for the teacher models, run `aftermath-prepare-data record
 
 ## Training
 
-Run one process per available logical NeuronCore. This example uses four cores and a shared checkpoint directory.
+Run one process per selected logical NeuronCore. Training recomputes causal decoder frames and keeps the saved tensors for backward in host RAM. Allocate host memory for every local rank and leave space for the optimizer checkpoint. This example uses four cores and a shared checkpoint directory.
 
 ```sh
 torchrun --standalone --nproc-per-node=4 -m aftermath.training.train \
@@ -44,4 +44,4 @@ torchrun --standalone --nproc-per-node=4 -m aftermath.training.train \
   --base weights/model.safetensors --output outputs/human
 ```
 
-For multinode runs use the same node-rank and rendezvous options as in [training](TRAINING.md). Configure the Neuron collective runtime for your cluster. Each rank needs a distinct logical core. If your scheduler sets `NEURON_RT_VISIBLE_CORES`, supply the node-local list or range allocated to the torchrun job. FSDP2 shards parameters within a group of up to four ranks and replicates across groups. Trainable weights use FP32 optimizer state and BF16 compute. Supply `--resume outputs/human/epoch-001` to restore the epoch and AdamW state with the same training manifest and schedule. Each completed epoch directory contains an inference Safetensors export and a native training checkpoint. The full checkpoint export requires host RAM and shared storage for the model and optimizer.
+For multinode runs use the same node-rank and rendezvous options as in [training](TRAINING.md). Configure the Neuron collective runtime for your cluster. Each rank needs a distinct logical core. If your scheduler sets `NEURON_RT_VISIBLE_CORES`, supply the node-local list or range allocated to the torchrun job. Use a topology supported by the collective runtime, with the same number of logical cores on each participating chip. On a Trn2.48xlarge in the default LNC2 configuration, cores 0–7 span two complete chips. FSDP2 shards parameters within a group of up to four ranks and replicates across groups. Trainable weights use FP32 optimizer state and BF16 compute. Supply `--resume outputs/human/epoch-001` to restore the epoch and AdamW state with the same training manifest and schedule. Each completed epoch directory contains an inference Safetensors export and a native training checkpoint. The full checkpoint export requires host RAM and shared storage for the model and optimizer.

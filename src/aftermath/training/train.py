@@ -5,6 +5,7 @@ import hashlib
 import itertools
 import math
 import os
+from contextlib import nullcontext
 from pathlib import Path
 
 import torch
@@ -211,8 +212,14 @@ def train(args, device):
             loss_sum = torch.zeros((), device=device)
             for sample in group:
                 inputs, pixels, supervision = to_device(sample, device)
-                predictions = forward(model, encoders, inputs, pixels)
-                loss = objective(components(predictions, supervision), counts)
+                offload = (
+                    torch.autograd.graph.save_on_cpu(device_type="neuron")
+                    if neuron
+                    else nullcontext()
+                )
+                with offload:
+                    predictions = forward(model, encoders, inputs, pixels)
+                    loss = objective(components(predictions, supervision), counts)
                 (loss * world).backward()  # FSDP averages gradients across ranks.
                 loss_sum += loss.detach()
             grad = (
@@ -231,6 +238,12 @@ def train(args, device):
                     flush=True,
                 )
         if validation is not None:
+            if neuron:
+                import torch_neuronx
+
+                # Return gradient storage to the runtime for validation kernels.
+                optimizer.zero_grad(set_to_none=True)
+                torch_neuronx.empty_cache()
             score = validate(
                 model, encoders, validation, device, world, rank, host_group
             )

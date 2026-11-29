@@ -1,10 +1,12 @@
 import unittest
+from pathlib import Path
 
 import torch
 from torch.nn import functional as F
 
 from aftermath.backbone import rotate
-from aftermath.neuron import masked_attention, rotate_real
+from aftermath.neuron import device_for_rank, masked_attention, rotate_real
+from aftermath.vae import Upsample
 
 
 class NeuronMathTest(unittest.TestCase):
@@ -38,3 +40,19 @@ class NeuronMathTest(unittest.TestCase):
         torch.testing.assert_close(
             rotate_real(x, torch.view_as_real(phase).float(), 4), rotate(x, phase, 4)
         )
+
+    @unittest.skipUnless(Path("/dev/neuron0").exists(), "requires a Neuron device")
+    def test_decoder_upsample_backward(self):
+        device = device_for_rank()
+        layer = Upsample(scale_factor=(2.0, 2.0), mode="nearest-exact").train()
+        reference = torch.arange(30, dtype=torch.bfloat16).reshape(1, 2, 3, 5)
+        reference.requires_grad_()
+        value = reference.detach().to(device).requires_grad_()
+        expected, actual = layer(reference), layer(value)
+        gradient = (torch.arange(expected.numel()).reshape(expected.shape) % 11 - 5).to(
+            torch.bfloat16
+        )
+        expected.backward(gradient)
+        actual.backward(gradient.to(device))
+        torch.testing.assert_close(actual.cpu(), expected, rtol=0, atol=0)
+        torch.testing.assert_close(value.grad.cpu(), reference.grad, rtol=0, atol=0)

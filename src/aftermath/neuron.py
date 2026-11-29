@@ -72,7 +72,7 @@ def shard_model(base, world):
     from torch.distributed.device_mesh import init_device_mesh
     from torch.distributed.fsdp import MixedPrecisionPolicy, fully_shard
 
-    # Four Logical NeuronCores per Trn2 chip in LNC1; shard within chips.
+    # Four consecutive logical cores share a Trn2 chip with the default LNC2 layout.
     g = min(world, 4)
     if world % g:
         raise ValueError("Use a multiple of four ranks for multi-chip training")

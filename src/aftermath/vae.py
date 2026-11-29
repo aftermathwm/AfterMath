@@ -63,6 +63,14 @@ class Upsample(nn.Upsample):
         """
         Fix bfloat16 support for nearest neighbor interpolation.
         """
+        if self.training and x.device.type == "neuron":
+            # These decoder layers double each spatial dimension exactly.
+            n, c, h, w = x.shape
+            return (
+                x.reshape(n, c, h, 1, w, 1)
+                .expand(n, c, h, 2, w, 2)
+                .reshape(n, c, 2 * h, 2 * w)
+            )
         return super().forward(x.float()).type_as(x)
 
 

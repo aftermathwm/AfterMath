@@ -1,5 +1,6 @@
 """Initialize and train the three causal forecasting branches from TrackCraft3R."""
 
+from contextlib import nullcontext
 from copy import deepcopy
 
 import torch
@@ -39,23 +40,40 @@ class FixedOffsetLinear(nn.Linear):
 class TemporalDecoder(DisplacementDecoder):
     def _chunk(self, frame, *previous):
         cache = list(previous)
-        output = self.decoder(frame, cache, [0])
+        # During frame recomputation, keep large convolution activations in host RAM.
+        offload = (
+            torch.autograd.graph.save_on_cpu(device_type="neuron")
+            if frame.device.type == "neuron" and torch.is_grad_enabled()
+            else nullcontext()
+        )
+        with offload:
+            output = self.decoder(frame, cache, [0])
         return (output, *cache)
 
     def _sequence(self, latent):
+        if latent.device.type == "neuron" and not torch.is_grad_enabled():
+            # The outer checkpoint executes its first pass without recording gradients.
+            return super().forward(latent)
         mean, inv_std = latent_stats(latent)
         chunks = self.conv2(latent / inv_std + mean).split(1, dim=2)
         cache = [None] * self.cache_size
         frames = []
-        for chunk in chunks:
-            output, *cache = checkpoint(
-                self._chunk,
-                chunk,
-                *cache,
-                use_reentrant=False,
-                preserve_rng_state=False,
-            )
-            frames.append(output)
+        offload = (
+            torch.autograd.graph.save_on_cpu(device_type="neuron")
+            if latent.device.type == "neuron"
+            else nullcontext()
+        )
+        # Causal caches connect adjacent frames and must retain their gradients.
+        with offload:
+            for chunk in chunks:
+                output, *cache = checkpoint(
+                    self._chunk,
+                    chunk,
+                    *cache,
+                    use_reentrant=latent.device.type == "neuron",
+                    preserve_rng_state=False,
+                )
+                frames.append(output)
         return torch.cat(frames, dim=2)[:, :, :22].float()
 
     def forward(self, latent):
