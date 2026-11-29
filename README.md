@@ -65,18 +65,18 @@ The last two commands assume you extracted your licensed MANO files into `mano/m
 
 ## Run a project gallery example
 
-The [gallery catalog](examples/gallery.tsv) maps each of the 30 [project videos](https://aftermathwm.github.io/#results) to its dataset, source clip ID and model variant. Each video previews a forecast. The separate example pack contains the corresponding observed RGB and geometry, object query pixels, and encoded hand or robot action for all 22 poses. These held-out examples are for inference and visualization.
+The repository includes prepared inputs for all 30 project videos under `examples/gallery/`. Each example contains one observed RGB frame and pointmap, the object pixels to track, and the encoded hand or robot action over 22 poses. The catalog lists each clip's dataset, model variant and video preview. [Gallery catalog](examples/gallery.tsv)
 
-After installing AfterMath, extract `aftermath-gallery.zip` and run your first forecast from the same directory
+From the repository root, install AfterMath in your accelerator environment and run the first human example. Sign in to Hugging Face with checkpoint access before the first forecast.
 
 ```sh
-python -m zipfile -e aftermath-gallery.zip .
+python -m pip install .
 aftermath --device cuda --variant human \
-  --observation gallery/ood_human_01/observation.npz \
-  --surfaces gallery/ood_human_01/surfaces.npz --output tracks.npz
+  --observation examples/gallery/ood_human_01/observation.npz \
+  --surfaces examples/gallery/ood_human_01/surfaces.npz --output tracks.npz
 ```
 
-For a robot example, use `--variant robot` and the matching folder, such as `gallery/ood_robot_01/`. The pack's `manifest.json` records the 22 source frame indices, the number of object queries and SHA-256 hashes for both input files in every folder.
+For the first robot example, use `--variant robot` and both files from `examples/gallery/ood_robot_01/`. These held-out examples are for inference and visualization. The manifest records the source frame indices, object query counts and input checksums. [Gallery manifest](examples/gallery/manifest.json)
 
 ## Run the low-level example
 

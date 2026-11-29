@@ -7,5 +7,7 @@ dist/
 .ruff_cache/
 *.safetensors
 *.npz
+!/examples/gallery/*/observation.npz
+!/examples/gallery/*/surfaces.npz
 weights/
 outputs/
