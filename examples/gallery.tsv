@@ -1,0 +1,31 @@
+gallery_id	dataset	source_clip_id	variant	preview_url
+ood_human_01	OOD Human	phone50_20260712_224016_uniform22	human	https://aftermathwm.github.io/assets/videos/ood_human_01.mp4
+ood_human_02	OOD Human	phone50_20260712_224000_uniform22	human	https://aftermathwm.github.io/assets/videos/ood_human_02.mp4
+human_validation_01	OakInk	oakink_S10012_0002_0003_2021-09-28-13-40-44_v1	human	https://aftermathwm.github.io/assets/videos/human_validation_01.mp4
+robot_validation_01	BridgeData V2	bridge__scene_042613__k3	robot	https://aftermathwm.github.io/assets/videos/robot_validation_01.mp4
+ood_human_03	OOD Human	phone50_20260712_163122_uniform22	human	https://aftermathwm.github.io/assets/videos/ood_human_03.mp4
+robot_validation_02	RoboMIND	robomind__scene_1216_172949__k1	robot	https://aftermathwm.github.io/assets/videos/robot_validation_02.mp4
+ood_human_04	OOD Human	phone50_20260712_224430_uniform22	human	https://aftermathwm.github.io/assets/videos/ood_human_04.mp4
+human_validation_02	GigaHands	gigahands_3001df441c496a6c_r060_d2	human	https://aftermathwm.github.io/assets/videos/human_validation_02.mp4
+robot_validation_03	DROID	droid__scene_13632__k4	robot	https://aftermathwm.github.io/assets/videos/robot_validation_03.mp4
+human_validation_03	OakInk	oakink_A01001_0001_0000_2021-09-26-19-59-58_v1	human	https://aftermathwm.github.io/assets/videos/human_validation_03.mp4
+ood_human_05	OOD Human	phone50_20260712_224313_uniform22	human	https://aftermathwm.github.io/assets/videos/ood_human_05.mp4
+ood_human_06	OOD Human	phone50_20260712_170606_uniform22	human	https://aftermathwm.github.io/assets/videos/ood_human_06.mp4
+robot_validation_04	BridgeData V2	bridge__scene_041973__k1	robot	https://aftermathwm.github.io/assets/videos/robot_validation_04.mp4
+human_validation_04	OakInk	oakink_A01023_0002_0002_2021-10-12-17-13-36_v3	human	https://aftermathwm.github.io/assets/videos/human_validation_04.mp4
+ood_human_07	OOD Human	phone50_20260712_170408_uniform22	human	https://aftermathwm.github.io/assets/videos/ood_human_07.mp4
+robot_validation_05	T-Rex	trex__ep01570__k2	robot	https://aftermathwm.github.io/assets/videos/robot_validation_05.mp4
+human_validation_05	GigaHands	gigahands_3750e78d3733f2e1_r024_d1	human	https://aftermathwm.github.io/assets/videos/human_validation_05.mp4
+ood_human_08	OOD Human	phone50_20260712_224407_uniform22	human	https://aftermathwm.github.io/assets/videos/ood_human_08.mp4
+robot_validation_06	RoboMIND	robomind__scene_1030_151423__k1	robot	https://aftermathwm.github.io/assets/videos/robot_validation_06.mp4
+ood_human_09	OOD Human	phone50_20260712_163103_uniform22	human	https://aftermathwm.github.io/assets/videos/ood_human_09.mp4
+robot_validation_07	DROID	droid__scene_10576__k3	robot	https://aftermathwm.github.io/assets/videos/robot_validation_07.mp4
+robot_validation_08	ABC	abc__place_the_plates_into_the_plastic_bin_on_the_countertop__7bc6782b-a322-4fbd-9ce5-d5e2121d63a1__k3	robot	https://aftermathwm.github.io/assets/videos/robot_validation_08.mp4
+human_validation_06	OakInk	oakink_S10022_0002_0003_2021-09-28-13-53-27_v3	human	https://aftermathwm.github.io/assets/videos/human_validation_06.mp4
+ood_human_10	OOD Human	phone50_20260712_163240_uniform22	human	https://aftermathwm.github.io/assets/videos/ood_human_10.mp4
+ood_robot_01	OOD Robot	rood50__2_0000__k1	robot	https://aftermathwm.github.io/assets/videos/ood_robot_01.mp4
+ood_robot_02	OOD Robot	rood50__21_0001__k1	robot	https://aftermathwm.github.io/assets/videos/ood_robot_02.mp4
+ood_robot_03	OOD Robot	rood50__25_0001__k3	robot	https://aftermathwm.github.io/assets/videos/ood_robot_03.mp4
+ood_robot_04	OOD Robot	rood50__6_0000__k4	robot	https://aftermathwm.github.io/assets/videos/ood_robot_04.mp4
+ood_robot_05	OOD Robot	rood50__17_0000__k3	robot	https://aftermathwm.github.io/assets/videos/ood_robot_05.mp4
+ood_robot_06	OOD Robot	rood50__29_0001__k1	robot	https://aftermathwm.github.io/assets/videos/ood_robot_06.mp4

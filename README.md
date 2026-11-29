@@ -65,6 +65,21 @@ The hand worker verifies the published WiLoR detector and HaWoR checkpoint finge
 
 The last two commands assume you extracted your licensed MANO files into `mano/models/`. If HaWoR is already installed, point `--hawor-root` or `AFTERMATH_HAWOR_ROOT` at its checkout. An existing HaWoR environment can be selected with `--hand-python`. For offline use, `aftermath-run --help` lists local weight overrides for each stage. [MANO models and terms](https://mano.is.tue.mpg.de/), [HaWoR](https://github.com/ThunderVVV/HaWoR).
 
+## Run a project gallery example
+
+The [gallery catalog](examples/gallery.tsv) maps each of the 30 [project videos](https://aftermathwm.github.io/#results) to its dataset, source clip ID and model variant. Each video previews a forecast. The separate example pack contains the corresponding observed RGB and geometry, object query pixels, and encoded hand or robot action for all 22 poses. These held-out examples are for inference and visualization.
+
+After installing AfterMath, extract `aftermath-gallery.zip` and run your first forecast from the same directory
+
+```sh
+python -m zipfile -e aftermath-gallery.zip .
+aftermath --device neuron --variant human \
+  --observation gallery/ood_human_01/observation.npz \
+  --surfaces gallery/ood_human_01/surfaces.npz --output tracks.npz
+```
+
+For a robot example, use `--variant robot` and the matching folder, such as `gallery/ood_robot_01/`. The pack's `manifest.json` records the 22 source frame indices, the number of object queries and SHA-256 hashes for both input files in every folder.
+
 ## Run the low-level example
 
 Use Python 3.10 or later with CUDA-enabled PyTorch and a BF16-capable NVIDIA GPU. The example generates a small synthetic scene and a moving mesh locally. From the repository root, run
