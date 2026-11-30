@@ -14,9 +14,9 @@ dependencies = ["torch>=2.4", "numpy>=1.24", "einops>=0.7", "safetensors>=0.4", 
 
 [project.optional-dependencies]
 mesh = ["opencv-python-headless>=4.8"]
-review = ["opencv-python-headless>=4.8,<4.12", "av>=14", "numba>=0.60"]
+review = ["opencv-python-headless>=4.8,<4.12", "av>=14", "numba>=0.60", "scipy"]
 video = [
-    "aftermath[review]", "torch>=2.6", "torchvision>=0.21", "transformers>=5.19,<6", "scipy",
+    "aftermath[review]", "torch>=2.6", "torchvision>=0.21", "transformers>=5.19,<6",
     "timm>=1.0,<2", "pytorch-lightning>=2.2,<3", "scikit-image", "yacs", "smplx==0.1.28",
     "ultralytics>=8.4,<9", "dill>=0.3,<0.5", "omegaconf>=2.3,<3",
     "chumpy-fix @ https://files.pythonhosted.org/packages/27/22/e25a1a50d65670883d5b659ebc81e851d84c0ee413db653123ccf9847c48/chumpy_fix-0.0.1-py3-none-any.whl#sha256=3bcd6dcd2076734f1a9d17c100316733777fcd68b5de5d8ba5f68acf16ed7506",

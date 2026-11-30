@@ -16,7 +16,7 @@ from . import Aftermath
 from .camera import depth_ratio, fit_hands, pointmap, reconstruct, scale_k, working_size
 from .prepare import observation, surfaces, validate_mesh
 from .render_mesh import layers
-from .review import mesh_arrays, render, sample_clip
+from .review import mesh_arrays, render, sample_clip, write_viewer
 from .weights import VARIANTS
 
 
@@ -279,9 +279,7 @@ def run(args, folder):
         times_seconds=times,
     )
     render(folder / "review.mp4", frame, args.video, stamps, times, hands, tracks, k)
-    (folder / "index.html").write_text(
-        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aftermath prediction</title><video controls playsinline preload="metadata" style="max-width:100%;height:auto" src="review.mp4"></video></html>\n'
-    )
+    write_viewer(folder)
 
 
 def main():

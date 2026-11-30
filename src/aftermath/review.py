@@ -7,9 +7,9 @@ import cv2
 import numpy as np
 
 from .camera import scale_k
-from .render_mesh import layers
+from .render_mesh import COLORS, layers
 from .video import open_video
-from .video import sample_clip as sample_clip
+from .video import sample_clip as sample_clip  # noqa: PLC0414 (public re-export)
 
 
 def mesh_arrays(hands):
@@ -33,14 +33,75 @@ def project(points, k, size):
 
 
 def render(path, frame, video_path, stamps, times, hands, tracks, intrinsics):
+    vertices, faces = mesh_arrays(hands)
+    present = hands["hand_present"]
+
+    def overlay_at(low, near, a, k, size):
+        mesh = [None, None]
+        for i in np.flatnonzero(present[near]):
+            v = vertices[i]
+            mesh[i] = (
+                (1 - a) * v[low] + a * v[low + 1]
+                if present[low : low + 2, i].all()
+                else v[near]
+            )
+        overlay, _, mask = layers(mesh, present[near], faces, k, size[1], size[0])
+        return overlay, mask
+
+    render_review(
+        path,
+        frame,
+        video_path,
+        stamps,
+        times,
+        tracks,
+        intrinsics,
+        overlay_at,
+        "supplied mesh",
+    )
+
+
+def render_gallery(path, frame, recording, times, action, tracks, intrinsics):
+    """Show the 22 recorded frames alongside the forecast and its encoded action."""
+    points = (
+        action["surface_anchor_xyz"].astype(np.float32) * action["pj_scale"]
+        + action["pj_mean"]
+    )
+    present = action["hand_present"]
+
+    def overlay_at(low, near, a, k, size):
+        # Surface tokens are sampled independently at each pose.
+        labels = np.zeros(size[::-1], np.uint8)
+        for slot in np.flatnonzero(present[near]):
+            uv, visible = project(points[near, slot], k, size)
+            x, y = uv[visible].T
+            labels[y, x] = slot + 1
+        labels = cv2.dilate(labels, np.ones((3, 3), np.uint8))
+        return palette[labels], labels != 0
+
+    palette = np.vstack(([0, 0, 0], COLORS)).astype(np.uint8)
+    render_review(
+        path,
+        frame,
+        recording,
+        times,
+        times,
+        tracks,
+        intrinsics,
+        overlay_at,
+        "action surface points",
+    )
+
+
+def render_review(
+    path, frame, video_path, stamps, times, tracks, intrinsics, overlay_at, action_label
+):
     h, w = frame.shape[:2]
     scale = min(640 / w, 480 / h)
     size = tuple(max(2, 2 * round(v * scale / 2)) for v in (w, h))
     ox, oy = (640 - size[0]) // 2, (480 - size[1]) // 2
     k = scale_k(intrinsics, (w, h), size)
     background = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
-    vertices, faces = mesh_arrays(hands)
-    present = hands["hand_present"]
     keys, visible = project(tracks, k, size)
     hue = np.rint(
         169 * (0.75 * keys[0, :, 0] / size[0] + 0.25 * keys[0, :, 1] / size[1])
@@ -66,14 +127,6 @@ def render(path, frame, video_path, stamps, times, hands, tracks, intrinsics):
                 low = min(max(0, int(np.searchsorted(times, t, "right") - 1)), 20)
                 a = np.clip((t - times[low]) / (times[low + 1] - times[low]), 0, 1)
                 near = low + int(a >= 0.5)
-                mesh = [None, None]
-                for i in np.flatnonzero(present[near]):
-                    v = vertices[i]
-                    mesh[i] = (
-                        (1 - a) * v[low] + a * v[low + 1]
-                        if present[low : low + 2, i].all()
-                        else v[near]
-                    )
                 current, good = project(
                     (1 - a) * tracks[low] + a * tracks[low + 1], k, size
                 )
@@ -89,9 +142,7 @@ def render(path, frame, video_path, stamps, times, hands, tracks, intrinsics):
                     if previous is not None:
                         cv2.line(right, previous, end, colors[i], 1, cv2.LINE_AA)
                     cv2.circle(right, end, 2, colors[i], -1, cv2.LINE_AA)
-                overlay, _, mask = layers(
-                    mesh, present[near], faces, k, size[1], size[0]
-                )
+                overlay, mask = overlay_at(low, near, a, k, size)
                 right[mask] = (0.42 * right[mask] + 0.58 * overlay[mask]).astype(
                     np.uint8
                 )
@@ -116,7 +167,7 @@ def render(path, frame, video_path, stamps, times, hands, tracks, intrinsics):
                         26,
                         "Ground truth | original recording" if video else "Input frame",
                     ),
-                    (652, 26, "Frame 0 | predicted tracks + supplied mesh"),
+                    (652, 26, f"Frame 0 | predicted tracks + {action_label}"),
                     (
                         12,
                         546,
@@ -125,7 +176,7 @@ def render(path, frame, video_path, stamps, times, hands, tracks, intrinsics):
                     (
                         652,
                         546,
-                        "Mesh slots: left / first (cyan), right / second (orange)",
+                        "Action slots: left / first (cyan), right / second (orange)",
                     ),
                 ]
                 for x, y, label in labels:
@@ -149,3 +200,9 @@ def render(path, frame, video_path, stamps, times, hands, tracks, intrinsics):
     finally:
         if video:
             video.release()
+
+
+def write_viewer(folder):
+    (folder / "index.html").write_text(
+        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aftermath prediction</title><video controls playsinline preload="metadata" style="max-width:100%;height:auto" src="review.mp4"></video></html>\n'
+    )
