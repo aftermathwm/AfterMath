@@ -65,18 +65,31 @@ The last two commands assume you extracted your licensed MANO files into `mano/m
 
 ## Run a project gallery example
 
-The repository includes prepared inputs for all 30 project videos under `examples/gallery/`. Each example contains one observed RGB frame and pointmap, the object pixels to track, and the encoded hand or robot action over 22 poses. The catalog lists each clip's dataset, model variant and video preview. [Gallery catalog](examples/gallery.tsv)
+The 30 gallery clips include prepared model inputs and the 22 corresponding frames from the source recording. Choose a clip by its gallery ID. The runner selects the human or robot checkpoint for that clip. [Gallery catalog](examples/gallery.tsv)
 
-From the repository root, install AfterMath in your accelerator environment and run the first human example. Sign in to Hugging Face with checkpoint access before the first forecast.
+From the repository root, install the review dependencies and run a forecast. New forecasts require access to the Aftermath and TrackCraft3r weights.
 
 ```sh
-python -m pip install .
-aftermath --device cuda --variant human \
-  --observation examples/gallery/ood_human_01/observation.npz \
-  --surfaces examples/gallery/ood_human_01/surfaces.npz --output tracks.npz
+python -m pip install '.[review]'
+python examples/run_gallery.py ood_human_01 --device cuda
 ```
 
-For the first robot example, use `--variant robot` and both files from `examples/gallery/ood_robot_01/`. These held-out examples are for inference and visualization. The manifest records the source frame indices, object query counts and input checksums. [Gallery manifest](examples/gallery/manifest.json)
+Open `outputs/ood_human_01/index.html` or play `review.mp4`. The left panel shows the sampled recording. The right panel overlays the predicted object tracks and the supplied hand or robot surface points on the first frame. Use `ood_robot_01` to try a robot action, or `--output-dir PATH` to choose a new output directory.
+
+If you already ran the low-level `aftermath` command and have its `tracks.npz`, render that forecast on CPU using the same gallery ID. This skips model loading and inference.
+
+```sh
+python examples/run_gallery.py ood_human_01 --tracks tracks.npz --output-dir outputs/my-review
+```
+
+| Gallery output | Contents |
+| --- | --- |
+| `review.mp4`, `index.html` | Side-by-side forecast and local video viewer |
+| `frame.png` | Lossless first-frame RGB observation at model resolution |
+| `tracks.npz` | XYZ predictions, query pixels in the 576 × 320 gallery image, 22 source frame indices and playback times |
+| `observation.npz`, `surfaces.npz` | Prepared observation and encoded action for replay with the low-level CLI |
+
+Gallery actions are stored as encoded surfaces. The video and posed-mesh workflows above also export their original triangle meshes as `hands.npz`. For these held-out inference and visualization examples, the manifest lists the query counts, input checksums, camera intrinsics and timing source. [Gallery manifest](examples/gallery/manifest.json)
 
 ## Run the low-level example
 
