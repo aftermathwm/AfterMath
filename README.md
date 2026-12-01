@@ -11,9 +11,9 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-CC_BY--NC_4.0-2EA44F" alt="License: CC BY-NC 4.0"></a>
 </p>
 
-[Suyu Ye](https://suyuye.com/)<sup>*</sup>, [Yash Jangir](https://offjangir.github.io/)<sup>*</sup>, [Tianmin Shu](https://www.tshu.io/), [Homanga Bharadhwaj](https://homangab.github.io/)
+[Suyu Ye](https://suyuye.com/)<sup>&#42;</sup>, [Yash Jangir](https://offjangir.github.io/)<sup>&#42;</sup>, [Tianmin Shu](https://www.tshu.io/), [Homanga Bharadhwaj](https://homangab.github.io/)
 
-Johns Hopkins University &nbsp;&nbsp; <sup>*</sup>Equal contribution
+Johns Hopkins University &nbsp;&nbsp; <sup>&#42;</sup>Equal contribution
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/logos/jhu-white.svg">
