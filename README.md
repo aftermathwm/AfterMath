@@ -1,8 +1,32 @@
-# Aftermath
+<div align="center">
+
+# AfterMath
+
+### Predicting 3D World Motion from Human and Robot Actions
+
+<p>
+<a href="https://aftermathwm.github.io/"><img src="https://img.shields.io/badge/Project_Page-aftermathwm.github.io-4A90E2?logo=googlechrome&logoColor=white" alt="Project page"></a>
+<a href="https://huggingface.co/MichaelYe/aftermath"><img src="https://img.shields.io/badge/🤗_Hugging_Face-Model-F59500" alt="Model"></a>
+<a href="https://github.com/aftermathwm/AfterMath/tree/trainium"><img src="https://img.shields.io/badge/AWS_Trainium-Branch-FF9900" alt="Trainium branch"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-CC_BY--NC_4.0-2EA44F" alt="License: CC BY-NC 4.0"></a>
+</p>
+
+[Suyu Ye](https://suyuye.com/)<sup>*</sup>, [Yash Jangir](https://offjangir.github.io/)<sup>*</sup>, [Tianmin Shu](https://www.tshu.io/), [Homanga Bharadhwaj](https://homangab.github.io/)
+
+Johns Hopkins University &nbsp;&nbsp; <sup>*</sup>Equal contribution
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logos/jhu-white.svg">
+  <img src="assets/logos/jhu.png" height="44" alt="Johns Hopkins University">
+</picture>
+
+</div>
+
+![AfterMath overview](assets/teaser.png)
 
 Aftermath predicts 3D scene-point trajectories from an observed image and a human or robot action. Run it from a human RGB clip, or supply an image and your own 22 posed meshes. Both paths use the same accelerated forecaster and write a playable side-by-side review.
 
-Train the human, robot, or joint model with the [GPU training guide](TRAINING.md). For Trainium inference, training and data preparation, use the [Trainium branch](https://github.com/aftermathwm/aftermath_deployment/tree/trainium).
+Train the human, robot, or joint model with the [GPU training guide](TRAINING.md). For Trainium inference, training and data preparation, use the [Trainium branch](https://github.com/aftermathwm/AfterMath/tree/trainium).
 
 ## Run from an RGB clip
 
