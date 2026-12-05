@@ -10,6 +10,17 @@ from torch.nn import functional as F
 CACHE_T = 2
 
 
+def cat_frames(tensors):
+    """Concatenate along time. On Neuron, stack the frames instead, which is exact and avoids a slow
+    concatenation along a non-leading dimension."""
+    if tensors[0].device.type != "neuron":
+        return torch.cat(tensors, dim=2)
+    dtype = tensors[0].dtype
+    for t in tensors[1:]:
+        dtype = torch.promote_types(dtype, t.dtype)
+    return torch.stack([f for t in tensors for f in t.to(dtype).unbind(2)], dim=2)
+
+
 class CausalConv3d(nn.Conv3d):
     """
     Causal 3D convolution.
@@ -31,11 +42,34 @@ class CausalConv3d(nn.Conv3d):
         padding = list(self._padding)
         if cache_x is not None and self._padding[4] > 0:
             cache_x = cache_x.to(x.device)
-            x = torch.cat([cache_x, x], dim=2)
+            x = cat_frames([cache_x, x])
             padding[4] -= cache_x.shape[2]
         x = F.pad(x, padding)
 
         return super().forward(x)
+
+
+class _ChannelRMSNorm(torch.autograd.Function):
+    """x / max(||x||, eps) * scale over channels, saving only x and the inverse norm for backward."""
+
+    @staticmethod
+    def forward(ctx, x, scale):
+        wide = torch.promote_types(x.dtype, torch.float32)
+        inverse = x.to(wide).square().sum(1, keepdim=True).clamp_min(1e-24).rsqrt()
+        ctx.save_for_backward(x, inverse, scale)
+        return (x.to(wide) * inverse * scale).to(x.dtype)
+
+    @staticmethod
+    def backward(ctx, grad):
+        x, inverse, scale = ctx.saved_tensors
+        wide = inverse.dtype
+        values, grad = x.to(wide), grad.to(wide)
+        scaled = grad * scale
+        dot = (scaled * values).sum(1, keepdim=True)
+        dx = inverse * scaled - values * inverse.pow(3) * dot
+        dims = [i for i in range(values.dim()) if i != 1]
+        dscale = (grad * values * inverse).sum(dims).reshape(scale.shape)
+        return dx.to(x.dtype), dscale.to(scale.dtype)
 
 
 class RMS_norm(nn.Module):
@@ -50,6 +84,8 @@ class RMS_norm(nn.Module):
         self.bias = nn.Parameter(torch.zeros(shape)) if bias else 0.0
 
     def forward(self, x):
+        if x.device.type == "neuron" and self.channel_first and torch.is_grad_enabled():
+            return _ChannelRMSNorm.apply(x, self.gamma * self.scale) + self.bias
         return (
             F.normalize(x, dim=(1 if self.channel_first else -1))
             * self.scale
@@ -129,23 +165,21 @@ class Resample(nn.Module):
                     and feat_cache[idx] != "Rep"
                 ):
                     # A one-frame chunk also needs the preceding frame for the next convolution.
-                    cache_x = torch.cat(
+                    cache_x = cat_frames(
                         [
                             feat_cache[idx][:, :, -1, :, :]
                             .unsqueeze(2)
                             .to(cache_x.device),
                             cache_x,
-                        ],
-                        dim=2,
+                        ]
                     )
                 if (
                     cache_x.shape[2] < 2
                     and feat_cache[idx] is not None
                     and feat_cache[idx] == "Rep"
                 ):
-                    cache_x = torch.cat(
-                        [torch.zeros_like(cache_x).to(cache_x.device), cache_x],
-                        dim=2,
+                    cache_x = cat_frames(
+                        [torch.zeros_like(cache_x).to(cache_x.device), cache_x]
                     )
                 if feat_cache[idx] == "Rep":
                     x = self.time_conv(x)
@@ -169,7 +203,7 @@ class Resample(nn.Module):
                 feat_idx[0] += 1
             else:
                 cache_x = x[:, :, -1:, :, :].clone()
-                x = self.time_conv(torch.cat([feat_cache[idx][:, :, -1:, :, :], x], 2))
+                x = self.time_conv(cat_frames([feat_cache[idx][:, :, -1:, :, :], x]))
                 feat_cache[idx] = cache_x
                 feat_idx[0] += 1
         return x
@@ -242,7 +276,7 @@ def cached_convolution(layer, x, cache, index):
     previous = cache[slot]
     tail = x[:, :, -2:].clone()
     if tail.shape[2] == 1 and previous is not None:
-        tail = torch.cat((previous[:, :, -1:], tail), dim=2)
+        tail = cat_frames([previous[:, :, -1:], tail])
     cache[slot] = tail
     index[0] += 1
     return layer(x, previous)
@@ -454,4 +488,4 @@ class DisplacementDecoder(nn.Module):
         chunks = self.conv2(latent / inv_std + mean).split(1, dim=2)
         cache = [None] * self.cache_size
         frames = [self.decoder(chunk, cache, [0]) for chunk in chunks]
-        return torch.cat(frames, dim=2)[:, :, :22].float()
+        return cat_frames(frames)[:, :, :22].float()

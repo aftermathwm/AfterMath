@@ -100,6 +100,80 @@ def masked_attention(q, k, v, heads, valid):
     return torch.cat(chunks, dim=1).transpose(1, 2).flatten(2) * valid[None, :, None]
 
 
+def _register_bounded_attention():
+    from nkilib.core.attention.attention_cte import attention_cte
+    from torch_neuronx import nki_op
+    from torch_neuronx.nki_hop import wrap_nki
+
+    kernel = wrap_nki(attention_cte)
+    cores = int(os.environ.get("NEURON_LOGICAL_NC_CONFIG", "2"))
+
+    @nki_op("aftermath::bounded_attention", mutates_args={})
+    def bounded_attention(
+        q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, count: torch.Tensor
+    ) -> torch.Tensor:
+        rows = q.shape[:2] + (1,)
+        lower = torch.zeros(rows, dtype=torch.float32, device=q.device)
+        upper = count.reshape(1, 1, 1).expand(rows).contiguous()
+        return kernel[(cores,)](
+            q,
+            k,
+            v,
+            scale=1.0,
+            causal_mask=False,
+            tp_q=True,
+            tp_k=True,
+            bound_min=lower,
+            bound_max=upper,
+        )
+
+    return bounded_attention
+
+
+_bounded_attention = None
+
+
+def pack_keys(valid):
+    """Order the keys so the valid ones come first, for attention over the leading valid prefix."""
+    global _bounded_attention
+    if _bounded_attention is None:
+        # Register the kernel op before tracing; registration cannot happen inside a compiled graph.
+        _bounded_attention = _register_bounded_attention()
+    host = valid.cpu()
+    order = torch.argsort((~host).to(torch.int8), stable=True)
+    count = torch.tensor([float(host.sum())])
+    return valid, order.to(valid.device), count.to(valid.device)
+
+
+def packed_attention(q, k, v, heads, packed):
+    """Inference attention over valid keys with the NKI flash kernel; matches masked_attention."""
+    valid, order, count = packed
+    batch, length, width = q.shape
+    d = width // heads
+    query_length = (length + 127) // 128 * 128
+    key_length = (length + 511) // 512 * 512
+    k, v = k.index_select(1, order), v.index_select(1, order)
+    q, k, v = (
+        x.unflatten(-1, (heads, d)).transpose(1, 2).flatten(0, 1) for x in (q, k, v)
+    )
+    # The kernel's bounded path takes the softmax scale folded into the queries.
+    q = F.pad(q * d**-0.5, (0, 0, 0, query_length - length))
+    k, v = (F.pad(x, (0, 0, 0, key_length - length)) for x in (k, v))
+    x = _bounded_attention(q, k, v, count)[:, :length]
+    return (
+        x.unflatten(0, (batch, heads)).transpose(1, 2).flatten(2) * valid[None, :, None]
+    )
+
+
+def compiled(module):
+    """Compile a module once for Neuron inference; every call with the same shapes reuses the graph."""
+    if not hasattr(module, "_neuron_forward"):
+        module._neuron_forward = torch.compile(
+            module.forward, backend="neuron", fullgraph=True, dynamic=False
+        )
+    return module._neuron_forward
+
+
 def rotate_real(x, phases, heads):
     pairs = x.float().reshape(*x.shape[:2], heads, -1, 2)
     a, b = pairs.unbind(-1)

@@ -14,6 +14,8 @@ aftermath --device neuron --variant joint \
 
 For a rendered forecast, install `.[review]` in the native environment. An image and a posed-mesh bundle with aligned geometry can run directly on Trainium.
 
+Forecasting compiles each backbone block once and runs attention with the NKI flash-attention kernel. The first forecast in a fresh environment spends about three minutes compiling. A new process reuses the cached graphs and starts in under a minute, and later forecasts run at full speed. A forecast occupies one logical NeuronCore. To forecast several clips at once on one host, start one process per core and give each a distinct `NEURON_RT_VISIBLE_CORES`. Use the default LNC2 layout, because the full-length attention does not fit the memory of an LNC1 core.
+
 For raw video or estimated depth, use a separate CPU video environment. VGGT-Ω requires NumPy 1.x, while native TorchNeuron on Python 3.12 requires NumPy 2.x. From the Trainium checkout, with the native environment active, run
 
 ```sh
