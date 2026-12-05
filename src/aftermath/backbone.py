@@ -112,6 +112,10 @@ class SelfAttention(nn.Module):
         q = rotate(self.norm_q(self.q(x)), phases, 12)
         k = rotate(self.norm_k(self.k(x)), phases, 12)
         v = self.v(x)
+        if isinstance(valid, tuple):
+            from .neuron import packed_attention
+
+            return self.o(packed_attention(q, k, v, 12, valid))
         if valid.dtype == torch.bool:
             from .neuron import masked_attention
 
@@ -199,7 +203,12 @@ class Backbone(nn.Module):
         valid = torch.cat(
             (scene_valid, present.flatten().repeat_interleave(256), scene_valid)
         )
-        if tokens.device.type != "neuron":
+        fast = tokens.device.type == "neuron" and torch.is_inference_mode_enabled()
+        if fast:
+            from .neuron import compiled, pack_keys
+
+            valid = pack_keys(valid)
+        elif tokens.device.type != "neuron":
             valid = valid.nonzero().flatten()
         # Precompute the fixed regression timestep on CPU at full precision.
         step = torch.tensor([5 / 1.004], dtype=torch.bfloat16)
@@ -220,6 +229,8 @@ class Backbone(nn.Module):
                     use_reentrant=False,
                     preserve_rng_state=False,
                 )
+            elif fast:
+                tokens = compiled(block)(tokens, modulation, phases, valid)
             else:
                 tokens = block(tokens, modulation, phases, valid)
         refined = self.trajectory_refiner(tokens[:, -count:], 7, h * w)
