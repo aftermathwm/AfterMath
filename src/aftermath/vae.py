@@ -10,6 +10,17 @@ from torch.nn import functional as F
 CACHE_T = 2
 
 
+def cat_frames(tensors):
+    """Concatenate along time. Neuron inference stacks the frames instead, which is exact and avoids a slow
+    concatenation along a non-leading dimension."""
+    if tensors[0].device.type != "neuron" or not torch.is_inference_mode_enabled():
+        return torch.cat(tensors, dim=2)
+    dtype = tensors[0].dtype
+    for t in tensors[1:]:
+        dtype = torch.promote_types(dtype, t.dtype)
+    return torch.stack([f for t in tensors for f in t.to(dtype).unbind(2)], dim=2)
+
+
 class CausalConv3d(nn.Conv3d):
     """
     Causal 3D convolution.
@@ -31,7 +42,7 @@ class CausalConv3d(nn.Conv3d):
         padding = list(self._padding)
         if cache_x is not None and self._padding[4] > 0:
             cache_x = cache_x.to(x.device)
-            x = torch.cat([cache_x, x], dim=2)
+            x = cat_frames([cache_x, x])
             padding[4] -= cache_x.shape[2]
         x = F.pad(x, padding)
 
@@ -129,23 +140,21 @@ class Resample(nn.Module):
                     and feat_cache[idx] != "Rep"
                 ):
                     # A one-frame chunk also needs the preceding frame for the next convolution.
-                    cache_x = torch.cat(
+                    cache_x = cat_frames(
                         [
                             feat_cache[idx][:, :, -1, :, :]
                             .unsqueeze(2)
                             .to(cache_x.device),
                             cache_x,
-                        ],
-                        dim=2,
+                        ]
                     )
                 if (
                     cache_x.shape[2] < 2
                     and feat_cache[idx] is not None
                     and feat_cache[idx] == "Rep"
                 ):
-                    cache_x = torch.cat(
-                        [torch.zeros_like(cache_x).to(cache_x.device), cache_x],
-                        dim=2,
+                    cache_x = cat_frames(
+                        [torch.zeros_like(cache_x).to(cache_x.device), cache_x]
                     )
                 if feat_cache[idx] == "Rep":
                     x = self.time_conv(x)
@@ -169,7 +178,7 @@ class Resample(nn.Module):
                 feat_idx[0] += 1
             else:
                 cache_x = x[:, :, -1:, :, :].clone()
-                x = self.time_conv(torch.cat([feat_cache[idx][:, :, -1:, :, :], x], 2))
+                x = self.time_conv(cat_frames([feat_cache[idx][:, :, -1:, :, :], x]))
                 feat_cache[idx] = cache_x
                 feat_idx[0] += 1
         return x
@@ -242,7 +251,7 @@ def cached_convolution(layer, x, cache, index):
     previous = cache[slot]
     tail = x[:, :, -2:].clone()
     if tail.shape[2] == 1 and previous is not None:
-        tail = torch.cat((previous[:, :, -1:], tail), dim=2)
+        tail = cat_frames([previous[:, :, -1:], tail])
     cache[slot] = tail
     index[0] += 1
     return layer(x, previous)
@@ -454,4 +463,4 @@ class DisplacementDecoder(nn.Module):
         chunks = self.conv2(latent / inv_std + mean).split(1, dim=2)
         cache = [None] * self.cache_size
         frames = [self.decoder(chunk, cache, [0]) for chunk in chunks]
-        return torch.cat(frames, dim=2)[:, :, :22].float()
+        return cat_frames(frames)[:, :, :22].float()
