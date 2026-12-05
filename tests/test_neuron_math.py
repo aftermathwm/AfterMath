@@ -85,6 +85,19 @@ class NeuronMathTest(unittest.TestCase):
             result, masked_attention(q, k, v, h, valid), atol=2e-6, rtol=2e-5
         )
 
+    def test_channel_rms_norm_gradients(self):
+        from aftermath.vae import _ChannelRMSNorm
+
+        torch.manual_seed(7)
+        for shape in ((2, 5, 3, 4, 6), (2, 5, 4, 6)):
+            x = torch.randn(*shape, dtype=torch.float64, requires_grad=True)
+            scale = torch.rand(5, *[1] * (len(shape) - 2), dtype=torch.float64)
+            scale.requires_grad_()
+            torch.testing.assert_close(
+                _ChannelRMSNorm.apply(x, scale), F.normalize(x, dim=1) * scale
+            )
+            self.assertTrue(torch.autograd.gradcheck(_ChannelRMSNorm.apply, (x, scale)))
+
     def test_rotary_embedding(self):
         x = torch.randn(1, 17, 32)
         phase = torch.polar(torch.ones(17, 1, 4), torch.randn(17, 1, 4)).to(

@@ -11,9 +11,9 @@ CACHE_T = 2
 
 
 def cat_frames(tensors):
-    """Concatenate along time. Neuron inference stacks the frames instead, which is exact and avoids a slow
+    """Concatenate along time. On Neuron, stack the frames instead, which is exact and avoids a slow
     concatenation along a non-leading dimension."""
-    if tensors[0].device.type != "neuron" or not torch.is_inference_mode_enabled():
+    if tensors[0].device.type != "neuron":
         return torch.cat(tensors, dim=2)
     dtype = tensors[0].dtype
     for t in tensors[1:]:
@@ -49,6 +49,29 @@ class CausalConv3d(nn.Conv3d):
         return super().forward(x)
 
 
+class _ChannelRMSNorm(torch.autograd.Function):
+    """x / max(||x||, eps) * scale over channels, saving only x and the inverse norm for backward."""
+
+    @staticmethod
+    def forward(ctx, x, scale):
+        wide = torch.promote_types(x.dtype, torch.float32)
+        inverse = x.to(wide).square().sum(1, keepdim=True).clamp_min(1e-24).rsqrt()
+        ctx.save_for_backward(x, inverse, scale)
+        return (x.to(wide) * inverse * scale).to(x.dtype)
+
+    @staticmethod
+    def backward(ctx, grad):
+        x, inverse, scale = ctx.saved_tensors
+        wide = inverse.dtype
+        values, grad = x.to(wide), grad.to(wide)
+        scaled = grad * scale
+        dot = (scaled * values).sum(1, keepdim=True)
+        dx = inverse * scaled - values * inverse.pow(3) * dot
+        dims = [i for i in range(values.dim()) if i != 1]
+        dscale = (grad * values * inverse).sum(dims).reshape(scale.shape)
+        return dx.to(x.dtype), dscale.to(scale.dtype)
+
+
 class RMS_norm(nn.Module):
     def __init__(self, dim, channel_first=True, images=True, bias=False):
         super().__init__()
@@ -61,6 +84,8 @@ class RMS_norm(nn.Module):
         self.bias = nn.Parameter(torch.zeros(shape)) if bias else 0.0
 
     def forward(self, x):
+        if x.device.type == "neuron" and self.channel_first and torch.is_grad_enabled():
+            return _ChannelRMSNorm.apply(x, self.gamma * self.scale) + self.bias
         return (
             F.normalize(x, dim=(1 if self.channel_first else -1))
             * self.scale

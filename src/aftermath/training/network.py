@@ -12,7 +12,7 @@ from torch.utils.checkpoint import checkpoint
 
 from ..backbone import Backbone, TrajectoryHeadRefiner
 from ..surface import SurfaceAdapter
-from ..vae import DisplacementDecoder, ObservationEncoder, latent_stats
+from ..vae import DisplacementDecoder, ObservationEncoder, cat_frames, latent_stats
 from ..weights import BASE_REVISION
 from .objective import SCALES
 
@@ -74,7 +74,7 @@ class TemporalDecoder(DisplacementDecoder):
                     preserve_rng_state=False,
                 )
                 frames.append(output)
-        return torch.cat(frames, dim=2)[:, :, :22].float()
+        return cat_frames(frames)[:, :, :22].float()
 
     def forward(self, latent):
         if not torch.is_grad_enabled():
